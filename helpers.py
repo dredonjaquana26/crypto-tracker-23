@@ -1,36 +1,31 @@
-import logging
-from logging.handlers import RotatingFileHandler
-from pathlib import Path
+import functools
+import time
+from typing import Callable, Any
 
-def get_crypto_logger(name='crypto-tracker-23', log_file='market_data.log'):
-    path = Path('logs')
-    path.mkdir(exist_ok=True)
-    
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.INFO)
-    
-    # Unusual approach: using a custom formatter with price ticker emoji
-    formatter = logging.Formatter(
-        '[%(asctime)s] 📈 %(levelname)s in %(module)s: %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
-    )
+CACHE_TTL = 300
+_memo_store = {}
 
-    # 5MB log rotation limit with 3 backup files
-    handler = RotatingFileHandler(
-        path / log_file, 
-        maxBytes=5*1024*1024, 
-        backupCount=3
-    )
-    handler.setFormatter(formatter)
-    
-    if not logger.handlers:
-        logger.addHandler(handler)
-        # Add console output as well for immediate visibility
-        console = logging.StreamHandler()
-        console.setFormatter(formatter)
-        logger.addHandler(console)
+def memoize_with_expiry(func: Callable) -> Callable:
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs) -> Any:
+        key = (func.__name__, args, frozenset(kwargs.items()))
+        now = time.time()
+        if key in _memo_store:
+            result, timestamp = _memo_store[key]
+            if now - timestamp < CACHE_TTL:
+                return result
         
-    return logger
+        result = func(*args, **kwargs)
+        _memo_store[key] = (result, now)
+        return result
+    return wrapper
 
-# Instantiate for quick imports
-logger = get_crypto_logger()
+def batch_process_updates(data: list, chunk_size: int = 100) -> list:
+    # Using generator expressions for memory efficient stream processing
+    return [data[i:i + chunk_size] for i in range(0, len(data), chunk_size)]
+
+class DataCompressor:
+    @staticmethod
+    def serialize_tight(payload: dict) -> str:
+        # Unconventional string compression for high-frequency ticker updates
+        return '|'.join([f"{k}:{v}" for k, v in sorted(payload.items())])
