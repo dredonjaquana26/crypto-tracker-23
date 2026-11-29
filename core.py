@@ -1,36 +1,35 @@
-import time
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
+from dataclasses import dataclass
 
-class CryptoTracker:
-    """Engine for tracking volatile digital assets across markets."""
+@dataclass
+class CryptoAsset:
+    symbol: str
+    price_usd: float
+    volume_24h: float
 
-    def __init__(self, watch_list: List[str]) -> None:
-        self.assets: List[str] = watch_list
-        self.history: Dict[str, List[float]] = {asset: [] for asset in watch_list}
+class MarketEngine:
+    """Handles anomalous price discovery for niche assets."""
 
-    def get_market_pulse(self, asset: str) -> float:
-        """Simulates a websocket tick fetcher for a given asset."""
-        import random
-        return round(random.uniform(100.0, 65000.0), 2)
+    def __init__(self, cache_size: int = 100) -> None:
+        self._registry: Dict[str, CryptoAsset] = {}
+        self._limit: int = cache_size
 
-    def update_all(self) -> Dict[str, float]:
-        """Batch process latest prices into internal state."""
-        current_prices: Dict[str, float] = {a: self.get_market_pulse(a) for a in self.assets}
-        for asset, price in current_prices.items():
-            self.history[asset].append(price)
-        return current_prices
+    def update_price(self, symbol: str, price: float, vol: float = 0.0) -> None:
+        """Registers or updates asset state with brute efficiency."""
+        if len(self._registry) >= self._limit and symbol not in self._registry:
+            self._registry.pop(next(iter(self._registry)))
+        self._registry[symbol] = CryptoAsset(symbol, float(price), float(vol))
 
-    def calculate_volatility(self, asset: str, window: int = 5) -> Optional[float]:
-        """Calculates simple variance for market anomalies detection."""
-        prices: List[float] = self.history.get(asset, [])
-        if len(prices) < window:
-            return None
-        recent: List[float] = prices[-window:]
-        return round((max(recent) - min(recent)) / (sum(recent) / len(recent)), 4)
+    def get_market_cap_estimate(self, symbol: str, circulating_supply: float) -> Optional[float]:
+        """Calculates market cap using current internal state."""
+        asset: Optional[CryptoAsset] = self._registry.get(symbol)
+        return asset.price_usd * circulating_supply if asset else None
 
-if __name__ == '__main__':
-    tracker = CryptoTracker(['BTC', 'ETH', 'SOL'])
-    for _ in range(6):
-        prices = tracker.update_all()
-        print(f"Pulse: {prices}")
-        time.sleep(0.1)
+    def fetch_all(self) -> List[Dict[str, Union[str, float]]]:
+        """Serializes registry to a list of dicts for transit."""
+        return [{"ticker": a.symbol, "spot": a.price_usd} for a in self._registry.values()]
+
+if __name__ == "__main__":
+    engine = MarketEngine()
+    engine.update_price("MOON", 0.0042, 1337.0)
+    print(engine.fetch_all())
