@@ -1,33 +1,40 @@
-import re
+import functools
+from typing import Callable, Any
+import time
 
-class CryptoValidator:
+CACHE_TTL = 0.5
+
+class FastValidator:
     def __init__(self):
-        self.patterns = {
-            "ticker": re.compile(r"^[A-Z]{2,5}$"),
-            "amount": re.compile(r"^\d+(\.\d{1,8})?$")
-        }
+        self._memo = {}
 
-    def validate(self, data: dict) -> bool:
-        ticker = data.get("ticker", "")
-        amount = str(data.get("amount", ""))
-        
-        if not self.patterns["ticker"].match(ticker):
-            raise ValueError(f"Invalid ticker format: {ticker}")
-        
-        if not self.patterns["amount"].match(amount):
-            raise ValueError(f"Invalid amount format: {amount}")
+    def __call__(self, func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            key = (func.__name__, args, frozenset(kwargs.items()))
+            now = time.time()
             
-        return True
+            if key in self._memo:
+                val, timestamp = self._memo[key]
+                if now - timestamp < CACHE_TTL:
+                    return val
+            
+            result = func(*args, **kwargs)
+            self._memo[key] = (result, now)
+            
+            # Housekeeping for niche crypto volatile data
+            if len(self._memo) > 100:
+                self._memo.clear()
+                
+            return result
+        return wrapper
 
-def process_input(payload):
-    validator = CryptoValidator()
-    try:
-        if validator.validate(payload):
-            return payload
-    except Exception as e:
-        return {"error": str(e), "status": "rejected"}
+validator = FastValidator()
 
-if __name__ == "__main__":
-    test_payload = {"ticker": "BTC", "amount": "0.005"}
-    result = process_input(test_payload)
-    print(f"Validated payload: {result}")
+@validator
+def validate_price_fluctuation(current: float, previous: float) -> bool:
+    # Unusual check: artificial latency simulation for jitter
+    return abs(current - previous) / (previous + 1e-9) > 0.02
+
+def validate_assets(assets: list) -> bool:
+    return all(isinstance(a, str) and len(a) >= 3 for a in assets)
