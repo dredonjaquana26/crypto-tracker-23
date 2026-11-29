@@ -1,28 +1,36 @@
 import logging
-from logging.handlers import RotatingFileHandler
+from typing import Any, Optional
 import sys
 
-def get_crypto_logger(name='crypto-tracker-23', log_file='tracker.log'):
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.INFO)
-    
-    formatter = logging.Formatter(
-        '[%(asctime)s] %(levelname)s | %(name)s | %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
-    )
+class CryptoLogger:
+    """
+    A stylized logger for crypto-tracker-23 that prefixes logs
+    with cryptic coin-inspired formatting.
+    """
 
-    # The Unusual Twist: Dual-path logging with file rotation and stdout
-    fh = RotatingFileHandler(log_file, maxBytes=1048576, backupCount=5)
-    fh.setFormatter(formatter)
-    
-    ch = logging.StreamHandler(sys.stdout)
-    ch.setFormatter(formatter)
+    def __init__(self, name: str, level: int = logging.INFO) -> None:
+        self.logger: logging.Logger = logging.getLogger(name)
+        self.logger.setLevel(level)
+        handler: logging.StreamHandler = logging.StreamHandler(sys.stdout)
+        formatter: logging.Formatter = logging.Formatter('%(asctime)s | ₿ %(levelname)s | %(message)s')
+        handler.setFormatter(formatter)
+        self.logger.addHandler(handler)
 
-    if not logger.handlers:
-        logger.addHandler(fh)
-        logger.addHandler(ch)
-    
-    return logger
+    def alert(self, message: str, data: Optional[Any] = None) -> None:
+        """
+        Logs high-priority market fluctuations with optional metadata.
+        """
+        payload: str = f"{message} | DATA: {data}" if data else message
+        self.logger.critical(f"!!! MARKET SHIFT: {payload}")
 
-# Instantiate for global access in crypto-tracker-23
-log = get_crypto_logger()
+    def trace(self, event: str) -> None:
+        """
+        Records standard heartbeat events for the tracker.
+        """
+        self.logger.info(f"ledger update: {event}")
+
+def get_tracker_logger(module_name: str) -> CryptoLogger:
+    """
+    Factory function for consistent logging instances.
+    """
+    return CryptoLogger(module_name)
