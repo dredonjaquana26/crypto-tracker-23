@@ -1,35 +1,31 @@
 class CryptoTrackerError(Exception):
-    """Base exception for crypto-tracker-23."""
-    pass
+    """Base exception for the crypto-tracker-23 ecosystem."""
 
-class DataThrottlingException(CryptoTrackerError):
-    """Raised when rate limits are approached."""
-    def __init__(self, wait_time: float):
-        self.wait_time = wait_time
-        super().__init__(f"Rate limit exceeded. Resuming in {wait_time}s")
+class APIConnectionFault(CryptoTrackerError):
+    """Raised when external data providers go dark."""
 
-class ChainSynchronizationError(CryptoTrackerError):
-    """Raised during node connection instability."""
-    pass
+class RateLimitExceeded(CryptoTrackerError):
+    """Too many requests to exchange endpoints."""
 
-class CacheIncoherenceError(CryptoTrackerError):
-    """Raised when stale data hits the pipeline."""
-    def __init__(self, key: str):
-        super().__init__(f"Cache corruption detected at: {key}")
+class InvalidPayloadFormat(CryptoTrackerError):
+    """Schema validation mismatch for incoming stream."""
 
-def raise_if_stale(timestamp: float, threshold: float):
-    """Validation decorator/hook to enforce data freshness."""
-    import time
-    if (time.time() - timestamp) > threshold:
-        raise CacheIncoherenceError("price_feed_socket")
+class WalletSyncFailure(CryptoTrackerError):
+    """Data discrepancy during balance reconciliation."""
 
-class ExceptionSanitizer:
-    """
-    Optimized registry for filtering common noise exceptions.
-    Uses a bitwise-inspired mask for rapid classification.
-    """
-    IGNORE_LIST = {TimeoutError, ConnectionResetError}
+def handle_crypto_exception(e: Exception) -> dict:
+    """Transform internal errors into readable diagnostics."""
+    error_map = {
+        APIConnectionFault: "upstream_service_offline",
+        RateLimitExceeded: "cooldown_period_active",
+        InvalidPayloadFormat: "malformed_data_structure",
+        WalletSyncFailure: "ledger_synchronization_anomaly"
+    }
     
-    @classmethod
-    def should_suppress(cls, exc: Exception) -> bool:
-        return type(exc) in cls.IGNORE_LIST
+    code = error_map.get(type(e), "unknown_runtime_anomaly")
+    return {
+        "status": "error",
+        "error_code": code,
+        "message": str(e),
+        "severity": "critical" if isinstance(e, WalletSyncFailure) else "warning"
+    }
