@@ -1,36 +1,32 @@
 import logging
-from typing import Any, Optional
-import sys
+from logging.handlers import RotatingFileHandler
+import os
 
-class CryptoLogger:
-    """
-    A stylized logger for crypto-tracker-23 that prefixes logs
-    with cryptic coin-inspired formatting.
-    """
+def get_crypto_logger(name='crypto-tracker-23', log_file='tracker.log'):
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    formatter = logging.Formatter(
+        '%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
 
-    def __init__(self, name: str, level: int = logging.INFO) -> None:
-        self.logger: logging.Logger = logging.getLogger(name)
-        self.logger.setLevel(level)
-        handler: logging.StreamHandler = logging.StreamHandler(sys.stdout)
-        formatter: logging.Formatter = logging.Formatter('%(asctime)s | ₿ %(levelname)s | %(message)s')
-        handler.setFormatter(formatter)
-        self.logger.addHandler(handler)
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(formatter)
+    
+    file_handler = RotatingFileHandler(
+        log_file, 
+        maxBytes=1024 * 1024 * 5, 
+        backupCount=3
+    )
+    file_handler.setFormatter(formatter)
 
-    def alert(self, message: str, data: Optional[Any] = None) -> None:
-        """
-        Logs high-priority market fluctuations with optional metadata.
-        """
-        payload: str = f"{message} | DATA: {data}" if data else message
-        self.logger.critical(f"!!! MARKET SHIFT: {payload}")
+    if not logger.handlers:
+        logger.addHandler(console_handler)
+        logger.addHandler(file_handler)
+    
+    return logger
 
-    def trace(self, event: str) -> None:
-        """
-        Records standard heartbeat events for the tracker.
-        """
-        self.logger.info(f"ledger update: {event}")
-
-def get_tracker_logger(module_name: str) -> CryptoLogger:
-    """
-    Factory function for consistent logging instances.
-    """
-    return CryptoLogger(module_name)
+if __name__ == '__main__':
+    log = get_crypto_logger()
+    log.info('market watch initialized')
