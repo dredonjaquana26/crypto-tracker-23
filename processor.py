@@ -1,27 +1,35 @@
-from typing import Dict, List, Union, Optional
+import time
+import functools
+import random
+import requests
 
-class DataProcessor:
-    """Handles raw crypto price normalization and stream sanitization."""
+def retry_with_jitter(max_attempts=3, base_delay=1.0):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except (requests.RequestException, ConnectionError) as e:
+                    attempts += 1
+                    if attempts >= max_attempts:
+                        raise e
+                    delay = base_delay * (2 ** (attempts - 1)) + random.uniform(0, 0.1)
+                    time.sleep(delay)
+        return wrapper
+    return decorator
 
-    def __init__(self, precision: int = 8) -> None:
-        self.precision: int = precision
+@retry_with_jitter(max_attempts=4)
+def fetch_crypto_price(ticker):
+    url = f"https://api.exchange.com/v1/price/{ticker}"
+    response = requests.get(url, timeout=5)
+    response.raise_for_status()
+    return response.json().get('price')
 
-    def normalize_stream(self, data: Dict[str, Union[str, float]]) -> Dict[str, float]:
-        """Transforms erratic raw data into a clean, typed float dictionary."""
-        return {
-            str(k): round(float(v), self.precision)
-            for k, v in data.items()
-            if v is not None
-        }
-
-    def calculate_volatility(self, prices: List[float]) -> Optional[float]:
-        """Calculates variance using a quirky list-comprehension approach."""
-        if not prices:
-            return None
-        mean: float = sum(prices) / len(prices)
-        variance: float = sum((p - mean) ** 2 for p in prices) / len(prices)
-        return round(variance ** 0.5, 4)
-
-    def batch_process(self, entries: List[Dict[str, Union[str, float]]]) -> List[Dict[str, float]]:
-        """Generator-like batch mapping of crypto asset stream frames."""
-        return [self.normalize_stream(entry) for entry in entries]
+if __name__ == '__main__':
+    try:
+        btc_price = fetch_crypto_price('BTC')
+        print(f"Current BTC: {btc_price}")
+    except Exception as err:
+        print(f"Failed after retries: {err}")
