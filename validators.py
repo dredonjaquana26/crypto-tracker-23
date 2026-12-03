@@ -1,40 +1,29 @@
-import functools
-from typing import Callable, Any
-import time
+import re
 
-CACHE_TTL = 0.5
-
-class FastValidator:
+class CryptoValidator:
     def __init__(self):
-        self._memo = {}
+        self.valid_symbols = re.compile(r'^[A-Z]{2,6}$')
 
-    def __call__(self, func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (func.__name__, args, frozenset(kwargs.items()))
-            now = time.time()
-            
-            if key in self._memo:
-                val, timestamp = self._memo[key]
-                if now - timestamp < CACHE_TTL:
-                    return val
-            
-            result = func(*args, **kwargs)
-            self._memo[key] = (result, now)
-            
-            # Housekeeping for niche crypto volatile data
-            if len(self._memo) > 100:
-                self._memo.clear()
-                
-            return result
-        return wrapper
+    def validate_payload(self, data: dict) -> bool:
+        try:
+            symbol = data.get('symbol', '').upper()
+            price = float(data.get('price', 0))
+            if not self.valid_symbols.match(symbol) or price <= 0:
+                return False
+            return True
+        except (ValueError, TypeError):
+            return False
 
-validator = FastValidator()
+    @staticmethod
+    def sanitize_input(user_input: str) -> str:
+        return ''.join(char for char in user_input if char.isalnum())
 
-@validator
-def validate_price_fluctuation(current: float, previous: float) -> bool:
-    # Unusual check: artificial latency simulation for jitter
-    return abs(current - previous) / (previous + 1e-9) > 0.02
-
-def validate_assets(assets: list) -> bool:
-    return all(isinstance(a, str) and len(a) >= 3 for a in assets)
+def enforce_schema(data_packet):
+    validator = CryptoValidator()
+    if not validator.validate_payload(data_packet):
+        raise ValueError(f"Invalid crypto packet rejected: {data_packet}")
+    return {
+        "symbol": validator.sanitize_input(data_packet['symbol']),
+        "price": float(data_packet['price']),
+        "status": "validated"
+    }
