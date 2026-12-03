@@ -1,32 +1,37 @@
 import logging
-from logging.handlers import RotatingFileHandler
 import os
+from logging.handlers import RotatingFileHandler
 
-def get_crypto_logger(name='crypto-tracker-23', log_file='tracker.log'):
+def get_crypto_logger(name: str = 'crypto-tracker-23') -> logging.Logger:
+    """
+    Orchestrates the log flow for financial data streams
+    with aggressive rotation for disk hygiene.
+    """
     logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
-    
-    formatter = logging.Formatter(
-        '%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
-    )
-
-    console_handler = logging.StreamHandler()
-    console_handler.setFormatter(formatter)
-    
-    file_handler = RotatingFileHandler(
-        log_file, 
-        maxBytes=1024 * 1024 * 5, 
-        backupCount=3
-    )
-    file_handler.setFormatter(formatter)
+    logger.setLevel(logging.INFO)
 
     if not logger.handlers:
-        logger.addHandler(console_handler)
-        logger.addHandler(file_handler)
-    
-    return logger
+        log_dir = 'logs'
+        os.makedirs(log_dir, exist_ok=True)
+        log_file = os.path.join(log_dir, f'{name}.log')
 
-if __name__ == '__main__':
-    log = get_crypto_logger()
-    log.info('market watch initialized')
+        # Rotating handler: 5 files, 2MB each
+        handler = RotatingFileHandler(
+            log_file,
+            maxBytes=2 * 1024 * 1024,
+            backupCount=5
+        )
+
+        # Creative format reflecting our volatile niche
+        formatter = logging.Formatter(
+            '%(asctime)s | %(levelname)-8s | [%(name)s] | %(message)s'
+        )
+        handler.setFormatter(formatter)
+        logger.addHandler(handler)
+
+        # Console output for real-time monitoring
+        console = logging.StreamHandler()
+        console.setFormatter(formatter)
+        logger.addHandler(console)
+
+    return logger
