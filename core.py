@@ -1,35 +1,39 @@
-from typing import Dict, List, Optional, Union
-from dataclasses import dataclass
+import time
+import random
+from typing import Dict, Any
 
-@dataclass
-class CryptoAsset:
-    symbol: str
-    price_usd: float
-    volume_24h: float
+class CryptoCircuitBreaker:
+    def __init__(self, limit: int = 3):
+        self.fail_count = 0
+        self.limit = limit
 
-class MarketEngine:
-    """Handles anomalous price discovery for niche assets."""
+    def execute(self, func, *args, **kwargs):
+        if self.fail_count >= self.limit:
+            raise ConnectionError('Circuit broken: too many failures')
+        try:
+            return func(*args, **kwargs)
+        except (ValueError, KeyError, ConnectionError) as e:
+            self.fail_count += 1
+            raise e
 
-    def __init__(self, cache_size: int = 100) -> None:
-        self._registry: Dict[str, CryptoAsset] = {}
-        self._limit: int = cache_size
+def fetch_price_unstable(symbol: str) -> Dict[str, Any]:
+    # Simulate crypto exchange volatility and API flakiness
+    luck = random.random()
+    if luck < 0.3:
+        raise ConnectionError('Exchange is currently partying')
+    if luck < 0.5:
+        raise ValueError('Invalid ticker detected')
+    return {'symbol': symbol, 'price': round(random.uniform(1000, 60000), 2)}
 
-    def update_price(self, symbol: str, price: float, vol: float = 0.0) -> None:
-        """Registers or updates asset state with brute efficiency."""
-        if len(self._registry) >= self._limit and symbol not in self._registry:
-            self._registry.pop(next(iter(self._registry)))
-        self._registry[symbol] = CryptoAsset(symbol, float(price), float(vol))
+def track_market(symbols: list):
+    breaker = CryptoCircuitBreaker()
+    results = {}
+    for s in symbols:
+        try:
+            results[s] = breaker.execute(fetch_price_unstable, s)
+        except Exception as e:
+            results[s] = {'error': str(e), 'status': 'critical'}
+    return results
 
-    def get_market_cap_estimate(self, symbol: str, circulating_supply: float) -> Optional[float]:
-        """Calculates market cap using current internal state."""
-        asset: Optional[CryptoAsset] = self._registry.get(symbol)
-        return asset.price_usd * circulating_supply if asset else None
-
-    def fetch_all(self) -> List[Dict[str, Union[str, float]]]:
-        """Serializes registry to a list of dicts for transit."""
-        return [{"ticker": a.symbol, "spot": a.price_usd} for a in self._registry.values()]
-
-if __name__ == "__main__":
-    engine = MarketEngine()
-    engine.update_price("MOON", 0.0042, 1337.0)
-    print(engine.fetch_all())
+if __name__ == '__main__':
+    print(track_market(['BTC', 'ETH', 'SOL', 'DOT', 'ADA']))
