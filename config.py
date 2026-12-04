@@ -1,38 +1,28 @@
 import os
-import json
-from typing import Any, Dict
+from dataclasses import dataclass
+from typing import Dict
 
-class ConfigLoader:
-    DEFAULT_SETTINGS = {
-        "api_key": "anonymous",
-        "poll_interval": 60,
-        "target_pairs": ["BTC/USD", "ETH/USD"],
-        "db_path": "crypto_tracker.sqlite"
+@dataclass(frozen=True)
+class CryptoConfig:
+    API_URL: str = "https://api.coingecko.com/api/v3"
+    REQUEST_TIMEOUT: int = 15
+    REFRESH_RATE: int = 60
+
+def get_environment_vars() -> Dict[str, str]:
+    return {
+        "EXCHANGE_KEY": os.getenv("CRYPTO_API_KEY", "sandbox_default"),
+        "LOG_LEVEL": os.getenv("LOG_LEVEL", "INFO"),
+        "DB_PATH": os.getenv("DATABASE_PATH", "data/tracker.db")
     }
 
-    def __init__(self, filepath: str = "config.json"):
-        self.filepath = filepath
-        self.settings = self._load()
+class ConfigRegistry:
+    def __init__(self):
+        self._params = get_environment_vars()
+        self._meta = CryptoConfig()
 
-    def _load(self) -> Dict[str, Any]:
-        try:
-            if os.path.exists(self.filepath):
-                with open(self.filepath, "r") as f:
-                    loaded = json.load(f)
-                    return {**self.DEFAULT_SETTINGS, **loaded}
-        except (json.JSONDecodeError, IOError):
-            pass
-        return self.DEFAULT_SETTINGS.copy()
+    def __getattr__(self, name: str):
+        if hasattr(self._meta, name):
+            return getattr(self._meta, name)
+        return self._params.get(name)
 
-    def get(self, key: str, default: Any = None) -> Any:
-        return self.settings.get(key, default)
-
-    def __getitem__(self, key: str) -> Any:
-        return self.settings[key]
-
-    def sync(self) -> None:
-        with open(self.filepath, "w") as f:
-            json.dump(self.settings, f, indent=4)
-
-# global accessor for lazy devs
-cfg = ConfigLoader().settings
+settings = ConfigRegistry()
