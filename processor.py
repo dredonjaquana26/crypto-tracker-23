@@ -1,35 +1,36 @@
 import time
-import functools
 import random
-import requests
+from functools import wraps
 
-def retry_with_jitter(max_attempts=3, base_delay=1.0):
+def retry_with_backoff(retries=3, backoff_in_seconds=1):
     def decorator(func):
-        @functools.wraps(func)
+        @wraps(func)
         def wrapper(*args, **kwargs):
-            attempts = 0
-            while attempts < max_attempts:
+            x = 0
+            while True:
                 try:
                     return func(*args, **kwargs)
-                except (requests.RequestException, ConnectionError) as e:
-                    attempts += 1
-                    if attempts >= max_attempts:
+                except Exception as e:
+                    if x == retries:
                         raise e
-                    delay = base_delay * (2 ** (attempts - 1)) + random.uniform(0, 0.1)
-                    time.sleep(delay)
+                    sleep_time = (backoff_in_seconds * (2 ** x) + random.uniform(0, 1))
+                    time.sleep(sleep_time)
+                    x += 1
         return wrapper
     return decorator
 
-@retry_with_jitter(max_attempts=4)
-def fetch_crypto_price(ticker):
-    url = f"https://api.exchange.com/v1/price/{ticker}"
-    response = requests.get(url, timeout=5)
-    response.raise_for_status()
-    return response.json().get('price')
+class CryptoDataProcessor:
+    def __init__(self, source_name):
+        self.source = source_name
 
-if __name__ == '__main__':
-    try:
-        btc_price = fetch_crypto_price('BTC')
-        print(f"Current BTC: {btc_price}")
-    except Exception as err:
-        print(f"Failed after retries: {err}")
+    @retry_with_backoff(retries=5, backoff_in_seconds=0.5)
+    def fetch_market_price(self, ticker):
+        # Simulated volatile network environment
+        if random.random() < 0.7:
+            raise ConnectionError(f"Node sync failure for {ticker}")
+        return {"ticker": ticker, "price": random.uniform(1000, 60000)}
+
+if __name__ == "__main__":
+    proc = CryptoDataProcessor("binance-stream")
+    data = proc.fetch_market_price("BTC")
+    print(f"Processing price: {data}")
