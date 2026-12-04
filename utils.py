@@ -1,39 +1,29 @@
-import functools
 import time
-from typing import Callable, Any
+import functools
+import logging
 
-CACHE_TTL = 300
+logger = logging.getLogger('crypto-tracker-23')
 
-def memoize_with_expiry(func: Callable) -> Callable:
-    """Cache results with a TTL using a closure based store."""
-    cache = {}
-    expiry = {}
+def resilient_network_call(max_attempts=3, backoff_factor=1.5):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            delay = 1.0
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError, Exception) as e:
+                    attempts += 1
+                    if attempts == max_attempts:
+                        logger.error(f'Critical failure after {attempts} attempts')
+                        raise e
+                    logger.warning(f'Attempt {attempts} failed: {e}. Retrying...')
+                    time.sleep(delay)
+                    delay *= backoff_factor
+        return wrapper
+    return decorator
 
-    @functools.wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        key = (args, frozenset(kwargs.items()))
-        now = time.time()
-        if key in cache and now - expiry.get(key, 0) < CACHE_TTL:
-            return cache[key]
-        result = func(*args, **kwargs)
-        cache[key] = result
-        expiry[key] = now
-        return result
-
-    return wrapper
-
-class DataStreamOptimizer:
-    """Batch processor for high frequency price updates."""
-    def __init__(self, batch_size: int = 50):
-        self.batch_size = batch_size
-        self.buffer = []
-
-    def process_tick(self, data: dict, callback: Callable):
-        self.buffer.append(data)
-        if len(self.buffer) >= self.batch_size:
-            callback(list(self.buffer))
-            self.buffer.clear()
-
-def heavy_computation_task(price_history: list) -> float:
-    """Vectorized-style calculation using list comprehension shortcuts."""
-    return sum(p['value'] for p in price_history) / len(price_history) if price_history else 0.0
+def network_stabilizer(func):
+    """Alias for legacy support using the resilient decorator"""
+    return resilient_network_call()(func)
