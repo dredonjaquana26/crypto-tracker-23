@@ -1,29 +1,34 @@
 import time
 import functools
-import logging
+from typing import Callable, Any
 
-logger = logging.getLogger('crypto-tracker-23')
-
-def resilient_network_call(max_attempts=3, backoff_factor=1.5):
-    def decorator(func):
+def rate_limited(max_calls: int, period: float) -> Callable:
+    def decorator(func: Callable) -> Callable:
+        last_called = [0.0]
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            delay = 1.0
-            while attempts < max_attempts:
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError, Exception) as e:
-                    attempts += 1
-                    if attempts == max_attempts:
-                        logger.error(f'Critical failure after {attempts} attempts')
-                        raise e
-                    logger.warning(f'Attempt {attempts} failed: {e}. Retrying...')
-                    time.sleep(delay)
-                    delay *= backoff_factor
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            elapsed = time.perf_counter() - last_called[0]
+            left_to_wait = period - elapsed
+            if left_to_wait > 0:
+                time.sleep(left_to_wait)
+            ret = func(*args, **kwargs)
+            last_called[0] = time.perf_counter()
+            return ret
         return wrapper
     return decorator
 
-def network_stabilizer(func):
-    """Alias for legacy support using the resilient decorator"""
-    return resilient_network_call()(func)
+def sanitize_price(value: Any) -> float:
+    try:
+        return float(str(value).replace(',', ''))
+    except (ValueError, TypeError):
+        return 0.0
+
+def format_crypto_pair(base: str, quote: str) -> str:
+    return f"{base.upper()}/{quote.upper()}"
+
+class DataPipeline:
+    def __init__(self, processors: list):
+        self.processors = processors
+
+    def run(self, data: Any) -> Any:
+        return functools.reduce(lambda d, p: p(d), self.processors, data)
