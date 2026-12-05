@@ -1,41 +1,44 @@
-import re
+import time
+import functools
+from decimal import Decimal
 
-class CryptoValidator:
-    """
-    Zen-inspired input validation for crypto assets.
-    """
-    @staticmethod
-    def validate_ticker(ticker: str) -> bool:
-        if not isinstance(ticker, str) or not (2 <= len(ticker) <= 10):
-            return False
-        return bool(re.match(r'^[A-Z0-9]+$', ticker))
+def rate_limited(calls, period):
+    def decorator(func):
+        history = []
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            now = time.time()
+            history[:] = [t for t in history if now - t < period]
+            if len(history) >= calls:
+                time.sleep(period - (now - history[0]))
+            history.append(time.time())
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
 
-    @staticmethod
-    def validate_amount(amount: str) -> float:
-        try:
-            value = float(amount)
-            if value <= 0:
-                raise ValueError
-            return value
-        except (ValueError, TypeError):
-            return 0.0
+def format_crypto(value, precision=8):
+    """Converts float to string Decimal representation"""
+    return format(Decimal(str(value)).normalize(), f'.{precision}f')
 
-def sanitize_payload(data: dict) -> dict:
-    """
-    Aggressive pruning of malformed crypto data packets.
-    """
-    clean = {}
-    validator = CryptoValidator()
-    
-    ticker = data.get('symbol', '')
-    amount = data.get('qty', '0')
-    
-    if validator.validate_ticker(ticker):
-        clean['symbol'] = ticker
-    else:
-        clean['symbol'] = 'INVALID'
-        
-    clean['qty'] = validator.validate_amount(amount)
-    
-    # Enforce mandatory structure through dictionary comprehension filter
-    return {k: v for k, v in clean.items() if v != 'INVALID' and v != 0.0}
+def calculate_percentage_change(old, new):
+    """Calculates growth with zero-division safety"""
+    try:
+        return ((Decimal(str(new)) - Decimal(str(old))) / Decimal(str(old))) * 100
+    except (ZeroDivisionError, ValueError):
+        return Decimal('0.00')
+
+def memoize_volatile(ttl_seconds=60):
+    def decorator(func):
+        cache = {}
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            key = (args, tuple(sorted(kwargs.items())))
+            if key in cache:
+                val, timestamp = cache[key]
+                if time.time() - timestamp < ttl_seconds:
+                    return val
+            result = func(*args, **kwargs)
+            cache[key] = (result, time.time())
+            return result
+        return wrapper
+    return decorator
