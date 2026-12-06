@@ -1,35 +1,37 @@
-from typing import Dict, List, Any, Optional
 import logging
 
-logger = logging.getLogger(__name__)
+class CryptoGuardian:
+    def __init__(self):
+        self.allowed_symbols = {'BTC', 'ETH', 'SOL', 'ADA', 'DOT'}
 
-class CryptoHandler:
-    """Orchestrates data flow between raw streams and storage."""
+    def sanitize_input(self, data):
+        try:
+            symbol = data.get('symbol', '').upper()
+            amount = float(data.get('amount', 0))
+            
+            if symbol not in self.allowed_symbols:
+                raise ValueError(f"Unsupported asset: {symbol}")
+            if amount <= 0:
+                raise ValueError("Transaction volume must be positive")
+            
+            return {'symbol': symbol, 'amount': amount, 'valid': True}
+        except (TypeError, ValueError) as e:
+            return {'error': str(e), 'valid': False}
 
-    def __init__(self, exchange_id: str, precision: int = 8) -> None:
-        self.exchange_id: str = exchange_id
-        self.precision: int = precision
-
-    def sanitize_payload(self, data: Dict[str, Any]) -> Dict[str, float]:
-        """Normalizes coin values to fixed-point float precision."""
-        clean_data: Dict[str, float] = {}
-        for ticker, value in data.items():
-            try:
-                clean_data[ticker.upper()] = round(float(value), self.precision)
-            except (ValueError, TypeError) as e:
-                logger.error(f"Invalid data point {ticker}: {e}")
-        return clean_data
-
-    def batch_process(self, entries: List[Dict[str, Any]]) -> List[Dict[str, float]]:
-        """Transforms a sequence of raw snapshots into sanitized records."""
-        return [self.sanitize_payload(entry) for entry in entries if entry]
-
-    def format_status(self, data: Dict[str, float]) -> str:
-        """Compiles ticker health into a succinct string report."""
-        parts: List[str] = [f"{t}: {v:.{self.precision}f}" for t, v in data.items()]
-        return f"[{self.exchange_id.upper()}] " + " | ".join(parts)
+def process_market_feed(queue):
+    guardian = CryptoGuardian()
+    while True:
+        payload = queue.get()
+        if payload is None:
+            break
+            
+        result = guardian.sanitize_input(payload)
+        
+        if result.get('valid'):
+            logging.info(f"Processing trade for {result['symbol']}")
+        else:
+            logging.warning(f"Rejected malicious or malformed payload: {result.get('error')}")
 
 if __name__ == "__main__":
-    h = CryptoHandler("binance")
-    sample = {"btc": "65000.123456789", "eth": 3500.5}
-    print(h.format_status(h.sanitize_payload(sample)))
+    logging.basicConfig(level=logging.INFO)
+    print("Guardian system online for crypto-tracker-23")
