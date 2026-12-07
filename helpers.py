@@ -1,44 +1,38 @@
-import time
 import functools
-from decimal import Decimal
+import logging
+import time
 
-def rate_limited(calls, period):
+logger = logging.getLogger('crypto-tracker-23')
+
+class CryptoError(Exception):
+    """Base exception for niche crypto madness."""
+    pass
+
+def sanctuary(default=None):
+    """Decorator that wraps calls in a chaos-resistant cocoon."""
     def decorator(func):
-        history = []
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            now = time.time()
-            history[:] = [t for t in history if now - t < period]
-            if len(history) >= calls:
-                time.sleep(period - (now - history[0]))
-            history.append(time.time())
-            return func(*args, **kwargs)
+            try:
+                return func(*args, **kwargs)
+            except (ConnectionError, TimeoutError) as e:
+                logger.warning(f"Market turbulence detected: {e}")
+                time.sleep(1)
+                return default
+            except Exception as e:
+                logger.error(f"Catastrophic failure in {func.__name__}: {type(e).__name__}")
+                return default
         return wrapper
     return decorator
 
-def format_crypto(value, precision=8):
-    """Converts float to string Decimal representation"""
-    return format(Decimal(str(value)).normalize(), f'.{precision}f')
+def validate_ticker(ticker):
+    """Checks if the asset ticker looks remotely sane."""
+    if not isinstance(ticker, str) or len(ticker) < 2 or len(ticker) > 10:
+        raise CryptoError(f"Invalid asset format: {ticker}")
+    return ticker.upper()
 
-def calculate_percentage_change(old, new):
-    """Calculates growth with zero-division safety"""
-    try:
-        return ((Decimal(str(new)) - Decimal(str(old))) / Decimal(str(old))) * 100
-    except (ZeroDivisionError, ValueError):
-        return Decimal('0.00')
-
-def memoize_volatile(ttl_seconds=60):
-    def decorator(func):
-        cache = {}
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, tuple(sorted(kwargs.items())))
-            if key in cache:
-                val, timestamp = cache[key]
-                if time.time() - timestamp < ttl_seconds:
-                    return val
-            result = func(*args, **kwargs)
-            cache[key] = (result, time.time())
-            return result
-        return wrapper
-    return decorator
+def normalize_data(payload):
+    """Cleans data structure from messy websocket feeds."""
+    if not isinstance(payload, dict):
+        return {}
+    return {k: v for k, v in payload.items() if v is not None}
