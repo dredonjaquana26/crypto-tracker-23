@@ -1,37 +1,29 @@
-import logging
+import time
+import random
+from functools import wraps
 
-class CryptoGuardian:
-    def __init__(self):
-        self.allowed_symbols = {'BTC', 'ETH', 'SOL', 'ADA', 'DOT'}
+def resilient_network_call(max_attempts=3, base_delay=1):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    attempts += 1
+                    if attempts == max_attempts:
+                        raise e
+                    # Exponential backoff with jitter for crypto APIs
+                    sleep_time = (base_delay * (2 ** attempts)) + (random.randint(0, 1000) / 1000)
+                    time.sleep(sleep_time)
+            return None
+        return wrapper
+    return decorator
 
-    def sanitize_input(self, data):
-        try:
-            symbol = data.get('symbol', '').upper()
-            amount = float(data.get('amount', 0))
-            
-            if symbol not in self.allowed_symbols:
-                raise ValueError(f"Unsupported asset: {symbol}")
-            if amount <= 0:
-                raise ValueError("Transaction volume must be positive")
-            
-            return {'symbol': symbol, 'amount': amount, 'valid': True}
-        except (TypeError, ValueError) as e:
-            return {'error': str(e), 'valid': False}
-
-def process_market_feed(queue):
-    guardian = CryptoGuardian()
-    while True:
-        payload = queue.get()
-        if payload is None:
-            break
-            
-        result = guardian.sanitize_input(payload)
-        
-        if result.get('valid'):
-            logging.info(f"Processing trade for {result['symbol']}")
-        else:
-            logging.warning(f"Rejected malicious or malformed payload: {result.get('error')}")
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    print("Guardian system online for crypto-tracker-23")
+@resilient_network_call(max_attempts=5)
+def fetch_crypto_price(ticker):
+    # Simulate volatile network state
+    if random.random() < 0.7:
+        raise ConnectionError("Market API node unstable")
+    return {"ticker": ticker, "price": random.uniform(1000, 60000)}
