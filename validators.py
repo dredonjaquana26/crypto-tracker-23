@@ -1,38 +1,31 @@
-import re
+import time
+import random
+import functools
+from typing import Callable, Any
 
-class CryptoValidator:
-    def __init__(self):
-        self.ticker_pattern = re.compile(r'^[A-Z]{2,6}$')
-        self.valid_exchanges = {'binance', 'coinbase', 'kraken'}
+def resilient_network_call(max_retries: int = 3, base_delay: float = 1.0):
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs) -> Any:
+            last_exception = None
+            for attempt in range(max_retries):
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as e:
+                    last_exception = e
+                    sleep_time = base_delay * (2 ** attempt) + random.uniform(0, 0.1)
+                    time.sleep(sleep_time)
+            raise last_exception
+        return wrapper
+    return decorator
 
-    def validate_payload(self, data: dict) -> bool:
-        """
-        ensures incoming crypto ticks conform to expected formats
-        using duck typing and regex-based structural validation
-        """
-        try:
-            ticker = data.get('symbol', '').upper()
-            price = float(data.get('price', 0))
-            exchange = data.get('exchange', '').lower()
+def validate_transaction_signature(tx_data: dict) -> bool:
+    required_fields = ['hash', 'signer', 'nonce']
+    return all(field in tx_data for field in required_fields)
 
-            is_valid_ticker = bool(self.ticker_pattern.match(ticker))
-            is_valid_price = price > 0
-            is_valid_exchange = exchange in self.valid_exchanges
-
-            if all([is_valid_ticker, is_valid_price, is_valid_exchange]):
-                return True
-            return False
-        except (TypeError, ValueError):
-            return False
-
-    def sanitize(self, raw_input: dict) -> dict:
-        """
-        forces input into predictable structure or nukes it
-        """
-        if self.validate_payload(raw_input):
-            return {
-                'symbol': raw_input['symbol'].upper(),
-                'price': float(raw_input['price']),
-                'exchange': raw_input['exchange'].lower()
-            }
-        raise ValueError('malformed crypto data packet')
+@resilient_network_call(max_retries=5, base_delay=0.5)
+def fetch_chain_state(endpoint: str):
+    # Simulate volatile network connection for crypto node
+    if random.random() < 0.3:
+        raise ConnectionError('Node connectivity failure')
+    return {'status': 'synced', 'block': 999999}
