@@ -1,28 +1,35 @@
 import os
-from dataclasses import dataclass
-from typing import Dict
+from typing import Any, Dict
 
-@dataclass(frozen=True)
-class CryptoConfig:
-    API_URL: str = "https://api.coingecko.com/api/v3"
-    REQUEST_TIMEOUT: int = 15
-    REFRESH_RATE: int = 60
-
-def get_environment_vars() -> Dict[str, str]:
-    return {
-        "EXCHANGE_KEY": os.getenv("CRYPTO_API_KEY", "sandbox_default"),
-        "LOG_LEVEL": os.getenv("LOG_LEVEL", "INFO"),
-        "DB_PATH": os.getenv("DATABASE_PATH", "data/tracker.db")
+def load_config(overrides: Dict[str, Any] = None) -> Dict[str, Any]:
+    defaults = {
+        "api_key": "dev_test_key_001",
+        "base_url": "https://api.exchange.com",
+        "refresh_rate": 30,
+        "tracked_pairs": ["BTC/USDT", "ETH/USDT"]
+    }
+    
+    env_mapping = {
+        "API_KEY": "api_key",
+        "BASE_URL": "base_url",
+        "REFRESH": "refresh_rate"
     }
 
-class ConfigRegistry:
-    def __init__(self):
-        self._params = get_environment_vars()
-        self._meta = CryptoConfig()
+    config = defaults.copy()
+    
+    for env_key, config_key in env_mapping.items():
+        if env_val := os.getenv(env_key):
+            config[config_key] = env_val
+            
+    if overrides:
+        config.update(overrides)
+        
+    return config
 
-    def __getattr__(self, name: str):
-        if hasattr(self._meta, name):
-            return getattr(self._meta, name)
-        return self._params.get(name)
+class ConfigProxy:
+    def __init__(self, cfg):
+        self._cfg = cfg
+    def __getattr__(self, name):
+        return self._cfg.get(name)
 
-settings = ConfigRegistry()
+app_config = ConfigProxy(load_config())
