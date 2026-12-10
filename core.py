@@ -1,39 +1,53 @@
+import array
 import time
-import random
-from typing import Dict, Any
+from typing import Tuple, Optional
 
-class CryptoCircuitBreaker:
-    def __init__(self, limit: int = 3):
-        self.fail_count = 0
-        self.limit = limit
 
-    def execute(self, func, *args, **kwargs):
-        if self.fail_count >= self.limit:
-            raise ConnectionError('Circuit broken: too many failures')
-        try:
-            return func(*args, **kwargs)
-        except (ValueError, KeyError, ConnectionError) as e:
-            self.fail_count += 1
-            raise e
+class FastVWAPTracker:
+    """High-throughput C-contiguous ring buffer for rolling VWAP calculations."""
 
-def fetch_price_unstable(symbol: str) -> Dict[str, Any]:
-    # Simulate crypto exchange volatility and API flakiness
-    luck = random.random()
-    if luck < 0.3:
-        raise ConnectionError('Exchange is currently partying')
-    if luck < 0.5:
-        raise ValueError('Invalid ticker detected')
-    return {'symbol': symbol, 'price': round(random.uniform(1000, 60000), 2)}
+    __slots__ = ('_capacity', '_prices', '_volumes', '_timestamps', '_head', '_count')
 
-def track_market(symbols: list):
-    breaker = CryptoCircuitBreaker()
-    results = {}
-    for s in symbols:
-        try:
-            results[s] = breaker.execute(fetch_price_unstable, s)
-        except Exception as e:
-            results[s] = {'error': str(e), 'status': 'critical'}
-    return results
+    def __init__(self, capacity: int = 10000):
+        self._capacity = capacity
+        self._prices = array.array('d', [0.0] * capacity)
+        self._volumes = array.array('d', [0.0] * capacity)
+        self._timestamps = array.array('Q', [0] * capacity)
+        self._head = 0
+        self._count = 0
 
-if __name__ == '__main__':
-    print(track_market(['BTC', 'ETH', 'SOL', 'DOT', 'ADA']))
+    def push(self, price: float, volume: float, timestamp_ms: Optional[int] = None) -> None:
+        ts = timestamp_ms if timestamp_ms is not None else int(time.time() * 1000)
+        idx = self._head
+        
+        self._prices[idx] = price
+        self._volumes[idx] = volume
+        self._timestamps[idx] = ts
+        
+        self._head = (idx + 1) % self._capacity
+        if self._count < self._capacity:
+            self._count += 1
+
+    def calculate_vwap_window(self, window_ms: int) -> Tuple[float, float]:
+        if self._count == 0:
+            return 0.0, 0.0
+
+        now = int(time.time() * 1000)
+        cutoff = now - window_ms
+
+        pv_sum = 0.0
+        vol_sum = 0.0
+
+        for i in range(1, self._count + 1):
+            idx = (self._head - i) % self._capacity
+            if self._timestamps[idx] < cutoff:
+                break
+            
+            vol = self._volumes[idx]
+            pv_sum += self._prices[idx] * vol
+            vol_sum += vol
+
+        if vol_sum == 0.0:
+            return 0.0, 0.0
+            
+        return pv_sum / vol_sum, vol_sum
