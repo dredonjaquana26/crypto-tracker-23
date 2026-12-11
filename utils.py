@@ -1,34 +1,45 @@
-import time
 import functools
-from typing import Callable, Any
+import time
+import collections
 
-def rate_limited(max_calls: int, period: float) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        last_called = [0.0]
+def lru_cache_with_ttl(seconds: int = 60, maxsize: int = 128):
+    def decorator(func):
+        cache = collections.OrderedDict()
+        
         @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            elapsed = time.perf_counter() - last_called[0]
-            left_to_wait = period - elapsed
-            if left_to_wait > 0:
-                time.sleep(left_to_wait)
-            ret = func(*args, **kwargs)
-            last_called[0] = time.perf_counter()
-            return ret
+        def wrapper(*args, **kwargs):
+            key = (args, frozenset(kwargs.items()))
+            now = time.time()
+            
+            if key in cache:
+                result, timestamp = cache[key]
+                if now - timestamp < seconds:
+                    return result
+                del cache[key]
+            
+            result = func(*args, **kwargs)
+            cache[key] = (result, now)
+            
+            if len(cache) > maxsize:
+                cache.popitem(last=False)
+            return result
         return wrapper
     return decorator
 
-def sanitize_price(value: Any) -> float:
-    try:
-        return float(str(value).replace(',', ''))
-    except (ValueError, TypeError):
-        return 0.0
+@lru_cache_with_ttl(seconds=30)
+def get_market_data(ticker: str):
+    # Simulate high latency network call to crypto exchange
+    time.sleep(0.5)
+    return {"ticker": ticker, "price": 50000.0, "ts": time.time()}
 
-def format_crypto_pair(base: str, quote: str) -> str:
-    return f"{base.upper()}/{quote.upper()}"
+class DataStreamOptimizer:
+    def __init__(self):
+        self._buffer = []
 
-class DataPipeline:
-    def __init__(self, processors: list):
-        self.processors = processors
-
-    def run(self, data: Any) -> Any:
-        return functools.reduce(lambda d, p: p(d), self.processors, data)
+    def batch_process(self, item):
+        self._buffer.append(item)
+        if len(self._buffer) >= 10:
+            batch = self._buffer[:]
+            self._buffer.clear()
+            return batch
+        return None
