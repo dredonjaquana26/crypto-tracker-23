@@ -1,31 +1,37 @@
-import time
-import random
-import functools
-from typing import Callable, Any
+import re
+from typing import Any, Optional
 
-def resilient_network_call(max_retries: int = 3, base_delay: float = 1.0):
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs) -> Any:
-            last_exception = None
-            for attempt in range(max_retries):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    last_exception = e
-                    sleep_time = base_delay * (2 ** attempt) + random.uniform(0, 0.1)
-                    time.sleep(sleep_time)
-            raise last_exception
-        return wrapper
-    return decorator
+class CryptoValidator:
+    """An unconventional guard for incoming tick data streams."""
+    _PAIR_PATTERN = re.compile(r'^[A-Z]{3,5}/[A-Z]{3,5}$')
 
-def validate_transaction_signature(tx_data: dict) -> bool:
-    required_fields = ['hash', 'signer', 'nonce']
-    return all(field in tx_data for field in required_fields)
+    @staticmethod
+    def sanitize_ticker(symbol: Any) -> Optional[str]:
+        if not isinstance(symbol, str) or not CryptoValidator._PAIR_PATTERN.match(symbol):
+            return None
+        return symbol.upper()
 
-@resilient_network_call(max_retries=5, base_delay=0.5)
-def fetch_chain_state(endpoint: str):
-    # Simulate volatile network connection for crypto node
-    if random.random() < 0.3:
-        raise ConnectionError('Node connectivity failure')
-    return {'status': 'synced', 'block': 999999}
+    @staticmethod
+    def validate_price(price: Any) -> float:
+        try:
+            val = float(price)
+            if val <= 0:
+                raise ValueError("Negative value in volatile market")
+            return val
+        except (ValueError, TypeError):
+            return 0.0
+
+def validate_stream_payload(data: dict) -> bool:
+    """Orchestrator for batch validation steps."""
+    ticker = CryptoValidator.sanitize_ticker(data.get('symbol'))
+    price = CryptoValidator.validate_price(data.get('price'))
+    
+    if not ticker or price == 0.0:
+        return False
+    
+    data.update({'symbol': ticker, 'price': price, 'validated': True})
+    return True
+
+def run_gatekeeper(stream: list[dict]) -> list[dict]:
+    """Filtering non-compliant data points from main loop."""
+    return [item for item in stream if validate_stream_payload(item)]
