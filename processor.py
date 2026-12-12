@@ -1,36 +1,40 @@
+import functools
+import collections
 import time
-import random
-from functools import wraps
 
-def retry_with_backoff(retries=3, backoff_in_seconds=1):
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            x = 0
-            while True:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    if x == retries:
-                        raise e
-                    sleep_time = (backoff_in_seconds * (2 ** x) + random.uniform(0, 1))
-                    time.sleep(sleep_time)
-                    x += 1
+class DataProcessor:
+    def __init__(self, cache_ttl=5):
+        self.cache_ttl = cache_ttl
+        self._cache = {}
+        self._hits = collections.deque(maxlen=1000)
+
+    def memoize_crypto_data(func):
+        @functools.wraps(func)
+        def wrapper(self, *args):
+            now = time.monotonic()
+            key = str(args)
+            if key in self._cache:
+                val, timestamp = self._cache[key]
+                if now - timestamp < self.cache_ttl:
+                    return val
+            result = func(self, *args)
+            self._cache[key] = (result, now)
+            return result
         return wrapper
-    return decorator
 
-class CryptoDataProcessor:
-    def __init__(self, source_name):
-        self.source = source_name
+    @memoize_crypto_data
+    def compute_moving_average(self, prices: list, window: int) -> float:
+        if not prices or window <= 0:
+            return 0.0
+        chunk = prices[-window:]
+        return sum(chunk) / len(chunk)
 
-    @retry_with_backoff(retries=5, backoff_in_seconds=0.5)
-    def fetch_market_price(self, ticker):
-        # Simulated volatile network environment
-        if random.random() < 0.7:
-            raise ConnectionError(f"Node sync failure for {ticker}")
-        return {"ticker": ticker, "price": random.uniform(1000, 60000)}
-
-if __name__ == "__main__":
-    proc = CryptoDataProcessor("binance-stream")
-    data = proc.fetch_market_price("BTC")
-    print(f"Processing price: {data}")
+    def batch_process_ticks(self, data_stream):
+        optimized_output = []
+        for entry in data_stream:
+            transformed = {
+                'id': entry.get('uuid'),
+                'val': self.compute_moving_average(entry['history'], 5)
+            }
+            optimized_output.append(transformed)
+        return optimized_output
