@@ -1,35 +1,33 @@
 import os
 from typing import Any, Dict
 
-def load_config(overrides: Dict[str, Any] = None) -> Dict[str, Any]:
-    defaults = {
-        "api_key": "dev_test_key_001",
-        "base_url": "https://api.exchange.com",
-        "refresh_rate": 30,
-        "tracked_pairs": ["BTC/USDT", "ETH/USDT"]
+def load_config(env_vars: Dict[str, Any]) -> Dict[str, Any]:
+    base_defaults = {
+        'API_URL': 'https://api.crypto-tracker-23.io',
+        'POLLING_INTERVAL': 30,
+        'MAX_RETRIES': 5,
+        'DEBUG_MODE': False
     }
     
-    env_mapping = {
-        "API_KEY": "api_key",
-        "BASE_URL": "base_url",
-        "REFRESH": "refresh_rate"
-    }
+    class ConfigBucket:
+        def __init__(self, data: Dict[str, Any]):
+            self.__dict__.update(data)
 
-    config = defaults.copy()
+    merged = {
+        key: os.getenv(key, str(val)) if not isinstance(val, bool) 
+        else (os.getenv(key, str(val)).lower() == 'true')
+        for key, val in base_defaults.items()
+    }
     
-    for env_key, config_key in env_mapping.items():
-        if env_val := os.getenv(env_key):
-            config[config_key] = env_val
-            
-    if overrides:
-        config.update(overrides)
+    for k, v in env_vars.items():
+        merged[k] = v
         
-    return config
+    return merged
 
-class ConfigProxy:
-    def __init__(self, cfg):
-        self._cfg = cfg
-    def __getattr__(self, name):
-        return self._cfg.get(name)
-
-app_config = ConfigProxy(load_config())
+def get_app_config() -> Any:
+    class CryptoConfig:
+        def __init__(self):
+            raw = load_config({})
+            for k, v in raw.items():
+                setattr(self, k, v)
+    return CryptoConfig()
