@@ -1,45 +1,31 @@
-import functools
-import time
-import collections
+import json
+from datetime import datetime
+from typing import Any, Dict
 
-def lru_cache_with_ttl(seconds: int = 60, maxsize: int = 128):
-    def decorator(func):
-        cache = collections.OrderedDict()
-        
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, frozenset(kwargs.items()))
-            now = time.time()
-            
-            if key in cache:
-                result, timestamp = cache[key]
-                if now - timestamp < seconds:
-                    return result
-                del cache[key]
-            
-            result = func(*args, **kwargs)
-            cache[key] = (result, now)
-            
-            if len(cache) > maxsize:
-                cache.popitem(last=False)
-            return result
-        return wrapper
-    return decorator
+def normalize_crypto_data(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Transforms raw exchange responses into a standardized local schema."""
+    price = payload.get('last_price') or payload.get('price') or 0
+    ticker = payload.get('symbol', 'UNKNOWN').upper()
+    
+    return {
+        'ticker': ticker,
+        'value': float(price),
+        'timestamp': datetime.utcnow().isoformat(),
+        'source': 'crypto-tracker-23-engine',
+        'hash': hash(f"{ticker}{price}")
+    }
 
-@lru_cache_with_ttl(seconds=30)
-def get_market_data(ticker: str):
-    # Simulate high latency network call to crypto exchange
-    time.sleep(0.5)
-    return {"ticker": ticker, "price": 50000.0, "ts": time.time()}
+def stream_batch_process(data_stream: list) -> list:
+    """Generator-like batch transformation for throughput optimization."""
+    return [normalize_crypto_data(entry) for entry in data_stream if entry]
 
-class DataStreamOptimizer:
-    def __init__(self):
-        self._buffer = []
+class DataSanitizer:
+    @staticmethod
+    def strip_nulls(data: Dict) -> Dict:
+        return {k: v for k, v in data.items() if v is not None}
 
-    def batch_process(self, item):
-        self._buffer.append(item)
-        if len(self._buffer) >= 10:
-            batch = self._buffer[:]
-            self._buffer.clear()
-            return batch
-        return None
+def quick_dump(data: Any) -> str:
+    try:
+        return json.dumps(data, sort_keys=True)
+    except TypeError:
+        return str(data)
