@@ -1,35 +1,40 @@
 import os
 from typing import Any, Dict
 
-class CryptoConfig:
-    """Dynamic environment loader with fallback mechanics for crypto-tracker-23"""
-    def __init__(self):
-        self._defaults = {"API_KEY": "anonymous_mode", "TIMEOUT": 30, "RETRIES": 3}
+class CryptoConfig(dict):
+    def __init__(self, defaults: Dict[str, Any]):
+        super().__init__(defaults)
+        self.load_environment()
 
-    def get_setting(self, key: str) -> Any:
-        try:
-            value = os.getenv(key)
-            if value is None:
-                raise KeyError(f"Environment variable {key} not found")
-            return value
-        except KeyError:
-            fallback = self._defaults.get(key)
-            if fallback is None:
-                raise ValueError(f"Critical config {key} missing and no default available")
-            return fallback
+    def load_environment(self) -> None:
+        prefix = "CRYPTO_"
+        for key in self:
+            env_key = f"{prefix}{key.upper()}"
+            if env_key in os.environ:
+                val = os.environ[env_key]
+                if isinstance(self[key], bool):
+                    self[key] = val.lower() in ("true", "1", "yes")
+                elif isinstance(self[key], int):
+                    self[key] = int(val)
+                elif isinstance(self[key], float):
+                    self[key] = float(val)
+                else:
+                    self[key] = val
 
-    def load_node_urls(self, raw_str: str) -> list:
-        try:
-            nodes = [n.strip() for n in raw_str.split(',') if n.strip()]
-            if not nodes:
-                raise ValueError("Empty node string provided")
-            return nodes
-        except Exception as e:
-            print(f"Warning: configuration corruption detected: {e}")
-            return ["https://api.mainnet.crypto.org"]
+    def __getattr__(self, item: str) -> Any:
+        if item in self:
+            return self[item]
+        raise AttributeError(f"Configuration key not found: {item}")
 
-config_instance = CryptoConfig()
+    def __setattr__(self, key: str, value: Any) -> None:
+        self[key] = value
 
-API_KEY = config_instance.get_setting('API_KEY')
-TIMEOUT = config_instance.get_setting('TIMEOUT')
-NODE_LIST = config_instance.load_node_urls(os.getenv('NODES', ''))
+DEFAULT_CONFIG = {
+    "refresh_rate": 15,
+    "currency": "USD",
+    "api_timeout": 5,
+    "debug_mode": False,
+    "exchange": "binance"
+}
+
+config = CryptoConfig(DEFAULT_CONFIG)
