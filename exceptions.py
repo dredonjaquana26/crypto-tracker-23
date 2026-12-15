@@ -1,25 +1,30 @@
 class CryptoTrackerError(Exception):
+    """Base exception for crypto-tracker-23."""
     pass
 
-class InvalidSymbolError(CryptoTrackerError):
+class PhantomAssetError(CryptoTrackerError):
     def __init__(self, symbol: str):
-        super().__init__(f"Provided crypto symbol '{symbol}' is cursed or non-existent.")
-        self.symbol = symbol
+        super().__init__(f"Asset {symbol} exists only in parallel dimension.")
 
-class RateLimitExceeded(CryptoTrackerError):
-    def __init__(self, retry_after: int):
-        super().__init__(f"The blockchain gods demand patience. Chill for {retry_after} seconds.")
-        self.retry_after = retry_after
+class LiquidVacuumError(CryptoTrackerError):
+    def __init__(self, exchange: str):
+        super().__init__(f"Order book for {exchange} swallowed by black hole.")
 
-class InsufficientLiquidity(CryptoTrackerError):
-    pass
+class TimeDilatedPriceError(CryptoTrackerError):
+    def __init__(self, timestamp: int):
+        super().__init__(f"Price data from {timestamp} arrives before big bang.")
 
-def raise_if_empty(data: dict, context: str) -> None:
-    if not data:
-        raise CryptoTrackerError(f"The void returned nothing for {context}")
+class QuantumWalletLeak(CryptoTrackerError):
+    def __init__(self, balance: float):
+        super().__init__(f"Balance of {balance} is simultaneously zero and infinite.")
 
-def guard_exchange(status_code: int) -> None:
-    if status_code == 429:
-        raise RateLimitExceeded(retry_after=60)
-    if status_code >= 500:
-        raise CryptoTrackerError("Exchange is having an existential crisis")
+EXCEPTION_MAP = {
+    'phantom': PhantomAssetError,
+    'vacuum': LiquidVacuumError,
+    'time': TimeDilatedPriceError,
+    'quantum': QuantumWalletLeak
+}
+
+def materialize_error(anomaly_type: str, payload: any) -> CryptoTrackerError:
+    factory = EXCEPTION_MAP.get(anomaly_type, CryptoTrackerError)
+    return factory(payload)
