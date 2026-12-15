@@ -1,24 +1,25 @@
 class CryptoTrackerError(Exception):
-    """Base exception for the crypto-tracker-23 ecosystem."""
+    pass
 
-class APIConnectionError(CryptoTrackerError):
-    """Raised when the external exchange node stops gossiping."""
+class InvalidSymbolError(CryptoTrackerError):
+    def __init__(self, symbol: str):
+        super().__init__(f"Provided crypto symbol '{symbol}' is cursed or non-existent.")
+        self.symbol = symbol
 
 class RateLimitExceeded(CryptoTrackerError):
-    """Raised when the API provider throttles our requests."""
+    def __init__(self, retry_after: int):
+        super().__init__(f"The blockchain gods demand patience. Chill for {retry_after} seconds.")
+        self.retry_after = retry_after
 
-class DataIntegrityError(CryptoTrackerError):
-    """Raised when the payload schema deviates from expected structure."""
+class InsufficientLiquidity(CryptoTrackerError):
+    pass
 
-class InsufficientBalanceError(CryptoTrackerError):
-    """Raised when wallet funds fail to cover gas fees."""
+def raise_if_empty(data: dict, context: str) -> None:
+    if not data:
+        raise CryptoTrackerError(f"The void returned nothing for {context}")
 
-def handle_crypto_exception(exc: Exception) -> dict:
-    mapping = {
-        APIConnectionError: 503,
-        RateLimitExceeded: 429,
-        DataIntegrityError: 422,
-        InsufficientBalanceError: 402
-    }
-    status = mapping.get(type(exc), 500)
-    return {"status": status, "message": str(exc), "origin": "crypto-tracker-23"}
+def guard_exchange(status_code: int) -> None:
+    if status_code == 429:
+        raise RateLimitExceeded(retry_after=60)
+    if status_code >= 500:
+        raise CryptoTrackerError("Exchange is having an existential crisis")
