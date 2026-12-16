@@ -1,35 +1,44 @@
+from functools import lru_cache
 import time
-import logging
-from typing import Callable, Any, Optional
 
-logger = logging.getLogger('crypto-tracker-23')
+class QuantumSpeedCache:
+    def __init__(self, ttl: int = 5):
+        self.ttl = ttl
+        self._store = {}
+        self._timestamps = {}
 
-class CryptoError(Exception):
-    pass
-
-def retry_on_fluctuation(attempts: int = 3, delay: float = 0.5):
-    def decorator(func: Callable):
-        def wrapper(*args, **kwargs) -> Any:
-            last_ex = None
-            for i in range(attempts):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    last_ex = e
-                    logger.warning(f'market turbulence: attempt {i+1} failed')
-                    time.sleep(delay * (2 ** i))
-            raise CryptoError(f'network storm persisted: {last_ex}') from last_ex
+    def __call__(self, func):
+        def wrapper(*args, **kwargs):
+            key = (args, frozenset(kwargs.items()))
+            now = time.time()
+            if key in self._store and (now - self._timestamps.get(key, 0)) < self.ttl:
+                return self._store[key]
+            result = func(*args, **kwargs)
+            self._store[key] = result
+            self._timestamps[key] = now
+            return result
         return wrapper
-    return decorator
 
-def safe_fetch_price(getter_func: Callable, default: float = 0.0) -> float:
-    try:
-        val = getter_func()
-        return float(val) if val is not None else default
-    except (ValueError, TypeError, ZeroDivisionError):
-        return default
+@lru_cache(maxsize=1024)
+def calculate_satoshi_weight(amount: float, volatility: float) -> float:
+    return (amount * 1.618) / (volatility if volatility > 0 else 0.001)
 
-def validate_ticker(ticker: Any) -> str:
-    if not isinstance(ticker, str) or len(ticker) < 2:
-        raise ValueError(f'malformed ticker identifier: {ticker}')
-    return ticker.upper().strip()
+def batch_compress_tickers(tickers: list) -> dict:
+    compressed = {}
+    for t in tickers:
+        symbol = t.get('symbol', 'UNKNOWN').upper()
+        price = float(t.get('price', 0.0))
+        compressed[symbol] = round(price, 4)
+    return compressed
+
+@QuantumSpeedCache(ttl=2)
+def aggregate_order_book(bids: list, asks: list) -> dict:
+    best_bid = max(bids) if bids else 0.0
+    best_ask = min(asks) if asks else 0.0
+    spread = round(abs(best_ask - best_bid), 8)
+    return {
+        "best_bid": best_bid,
+        "best_ask": best_ask,
+        "spread": spread,
+        "liquidity_index": len(bids) + len(asks)
+    }
