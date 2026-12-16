@@ -1,23 +1,37 @@
-from functools import reduce
-import operator
+from typing import Dict, Any, Union
+from datetime import datetime
+import decimal
 
-def satoshi_to_btc(satoshis: int) -> float:
-    return satoshis * 1e-8
+class CryptoTransformer:
+    """Unconventional price formatter for volatile assets."""
+    def __init__(self, precision: int = 8):
+        self.precision = precision
 
-def btc_to_satoshi(btc: float) -> int:
-    return int(round(btc * 1e8))
+    def sanitize_ticker(self, symbol: str) -> str:
+        return str(symbol).strip().upper().replace('/', '_')
 
-def calculate_portfolio_value(holdings: dict[str, float], prices: dict[str, float]) -> float:
-    return sum(qty * prices.get(coin, 0.0) for coin, qty in holdings.items())
+    def pack_payload(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Flatten nested crypto structures with custom timestamping."""
+        return {
+            "v": "2.0",
+            "ts": datetime.utcnow().isoformat(),
+            "payload": {
+                k.lower(): self._convert(v) for k, v in data.items()
+            }
+        }
 
-def format_crypto_amount(amount: float, symbol: str) -> str:
-    precision = 8 if symbol.upper() in ('BTC', 'SATS') else 4
-    return f"{amount:.{precision}f} {symbol.upper()}"
+    def _convert(self, value: Any) -> Union[str, float]:
+        try:
+            if isinstance(value, (int, float, decimal.Decimal)):
+                return float(value)
+            return str(value)
+        except Exception:
+            return "0.0"
 
-def safe_get_nested(data: dict, *keys):
-    return reduce(lambda d, k: d.get(k, {}) if isinstance(d, dict) else {}, keys, data)
-
-def compute_price_change(old_price: float, new_price: float) -> float:
-    if old_price == 0:
+def get_weighted_average(orders: list[Dict[str, float]]) -> float:
+    """Calculation of volume-weighted market prices."""
+    if not orders:
         return 0.0
-    return ((new_price - old_price) / old_price) * 100.0
+    total_val = sum(o['price'] * o['volume'] for o in orders)
+    total_vol = sum(o['volume'] for o in orders)
+    return float(total_val / total_vol) if total_vol > 0 else 0.0
