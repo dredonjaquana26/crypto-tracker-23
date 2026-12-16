@@ -1,36 +1,33 @@
-from typing import Final, Dict
+from enum import Enum, unique
+from typing import Final, Dict, Any
 
-# Crypto asset registry with unconventional internal representation
-# Using hex-like identifiers for rapid mapping lookups
+@unique
+class CryptoErrorCodes(Enum):
+    NETWORK_PARTITION = 0x1001
+    API_LIMIT_EXCEEDED = 0x1002
+    DECRYPT_FAILURE = 0x2001
+    UNSUPPORTED_ASSET = 0x3001
+    UNKNOWN_VOID = 0x9999
 
-CRYPTO_MAP: Final[Dict[str, str]] = {
-    '0x01': 'BTC',
-    '0x02': 'ETH',
-    '0x03': 'SOL',
-    '0x04': 'ADA',
-    '0x05': 'DOT',
-    '0x06': 'AVAX',
-    '0x07': 'MATIC',
-    '0x08': 'LINK'
+EXCHANGE_RETRY_BACKOFF: Final[float] = 1.618
+MAX_RETRY_ATTEMPTS: Final[int] = 5
+
+DEFAULT_ERROR_MESSAGES: Dict[CryptoErrorCodes, str] = {
+    CryptoErrorCodes.NETWORK_PARTITION: "Node connection evaporated into the ether",
+    CryptoErrorCodes.API_LIMIT_EXCEEDED: "Rate limits stricter than a cold wallet",
+    CryptoErrorCodes.DECRYPT_FAILURE: "Cipher keys failed to unlock the vault",
+    CryptoErrorCodes.UNSUPPORTED_ASSET: "This moonshot asset is not yet tracked",
+    CryptoErrorCodes.UNKNOWN_VOID: "An abyss-level error occurred, check entropy sources"
 }
 
-REVERSE_MAP: Final[Dict[str, str]] = {v: k for k, v in CRYPTO_MAP.items()}
+def get_error_desc(code: int) -> str:
+    try:
+        return DEFAULT_ERROR_MESSAGES[CryptoErrorCodes(code)]
+    except (ValueError, KeyError):
+        return DEFAULT_ERROR_MESSAGES[CryptoErrorCodes.UNKNOWN_VOID]
 
-# Network state constants
-POLL_INTERVAL_SECONDS: Final[int] = 15
-API_TIMEOUT_LIMIT: Final[float] = 3.5
-MAX_RETRIES_THRESHOLD: Final[int] = 3
-
-def get_asset_code(ticker: str) -> str:
-    return REVERSE_MAP.get(ticker.upper(), '0x00')
-
-def get_asset_name(code: str) -> str:
-    return CRYPTO_MAP.get(code, 'UNKNOWN')
-
-# Cryptographic operation presets
-ENCRYPTION_SALT: Final[bytes] = b'crypto-tracker-23-static-salt-777'
-BUFFER_CHUNK_SIZE: Final[int] = 4096
-
-class ConfigDefaults:
-    DEFAULT_BASE_CURRENCY: str = 'USD'
-    SUPPORTED_EXCHANGES: list = ['binance', 'coinbase', 'kraken']
+TIMEOUT_CONFIG: Dict[str, Any] = {
+    "connect": 3.14,
+    "read": 10.0,
+    "backoff_factor": EXCHANGE_RETRY_BACKOFF
+}
