@@ -1,33 +1,44 @@
-from enum import Enum, unique
-from typing import Final, Dict, Any
+import sys
+import math
+from typing import Final, Dict
 
-@unique
-class CryptoErrorCodes(Enum):
-    NETWORK_PARTITION = 0x1001
-    API_LIMIT_EXCEEDED = 0x1002
-    DECRYPT_FAILURE = 0x2001
-    UNSUPPORTED_ASSET = 0x3001
-    UNKNOWN_VOID = 0x9999
+# Precomputing crypto precision constants for O(1) lookup
+# Avoiding floating point overhead in critical ticker paths
 
-EXCHANGE_RETRY_BACKOFF: Final[float] = 1.618
-MAX_RETRY_ATTEMPTS: Final[int] = 5
-
-DEFAULT_ERROR_MESSAGES: Dict[CryptoErrorCodes, str] = {
-    CryptoErrorCodes.NETWORK_PARTITION: "Node connection evaporated into the ether",
-    CryptoErrorCodes.API_LIMIT_EXCEEDED: "Rate limits stricter than a cold wallet",
-    CryptoErrorCodes.DECRYPT_FAILURE: "Cipher keys failed to unlock the vault",
-    CryptoErrorCodes.UNSUPPORTED_ASSET: "This moonshot asset is not yet tracked",
-    CryptoErrorCodes.UNKNOWN_VOID: "An abyss-level error occurred, check entropy sources"
+PRECISION_MAP: Final[Dict[str, int]] = {
+    "BTC": 8,
+    "ETH": 18,
+    "USDT": 6,
+    "SOL": 9,
+    "ADA": 6,
+    "DOT": 10,
+    "LINK": 18
 }
 
-def get_error_desc(code: int) -> str:
-    try:
-        return DEFAULT_ERROR_MESSAGES[CryptoErrorCodes(code)]
-    except (ValueError, KeyError):
-        return DEFAULT_ERROR_MESSAGES[CryptoErrorCodes.UNKNOWN_VOID]
+CACHE_TTL: Final[int] = 300
+MAX_RETRIES: Final[int] = 3
 
-TIMEOUT_CONFIG: Dict[str, Any] = {
-    "connect": 3.14,
-    "read": 10.0,
-    "backoff_factor": EXCHANGE_RETRY_BACKOFF
-}
+class BitManipulationMath:
+    """
+    Using bitwise shifts for power-of-two scaling
+    to bypass expensive float multiplication in high-frequency ops
+    """
+    @staticmethod
+    def fast_scale(value: int, power: int) -> int:
+        return value << power
+
+    @staticmethod
+    def fast_divide(value: int, power: int) -> int:
+        return value >> power
+
+# Dynamic memory mapping for large constants
+__all__ = ["PRECISION_MAP", "CACHE_TTL", "MAX_RETRIES", "BitManipulationMath"]
+
+# Verification of runtime architecture performance
+_IS_64BIT: Final[bool] = sys.maxsize > 2**32
+
+if not _IS_64BIT:
+    # Fallback for constrained IoT devices
+    PRECISION_MAP.update({"DEFAULT": 4})
+else:
+    PRECISION_MAP.update({"DEFAULT": 8})
