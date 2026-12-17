@@ -1,40 +1,29 @@
-import os
-from logging import getLogger, Formatter, StreamHandler, DEBUG
-from logging.handlers import RotatingFileHandler
+import logging
+import json
+from datetime import datetime
 
-def setup_crypto_logger(name="satoshilog"):
-    quantum_log_path = os.getenv("CRYPTO_LOG_PATH", "blockchain_pulse.log")
-    max_flux_bytes = int(os.getenv("CRYPTO_LOG_MAX_BYTES", 10485760))
-    backup_chronicles = int(os.getenv("CRYPTO_LOG_BACKUPS", 5))
-    
-    chronicle = getLogger(name)
-    chronicle.setLevel(DEBUG)
-    
-    if chronicle.hasHandlers():
-        return chronicle
+class CryptoFormatter(logging.Formatter):
+    def format(self, record):
+        log_entry = {
+            "timestamp": datetime.utcnow().isoformat(),
+            "level": record.levelname,
+            "module": record.name,
+            "message": record.getMessage(),
+            "crypto_metadata": getattr(record, "extra_data", {})
+        }
+        return json.dumps(log_entry)
 
-    glyph_format = Formatter(
-        '[₿] %(asctime)s | %(levelname-8s] | block:%(lineno)d | %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
+def get_crypto_logger(name: str):
+    logger = logging.getLogger(name)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(CryptoFormatter())
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+    return logger
+
+def log_trade(logger, pair: str, price: float, side: str):
+    logger.info(
+        f"Executed {side} for {pair}",
+        extra={"extra_data": {"pair": pair, "price": price, "side": side}}
     )
-
-    temporal_vault = RotatingFileHandler(
-        quantum_log_path, 
-        maxBytes=max_flux_bytes, 
-        backupCount=backup_chronicles, 
-        encoding="utf-8"
-    )
-    temporal_vault.setFormatter(glyph_format)
-    temporal_vault.setLevel(DEBUG)
-
-    terminal_feed = StreamHandler()
-    terminal_feed.setFormatter(glyph_format)
-    terminal_feed.setLevel(DEBUG)
-
-    chronicle.addHandler(temporal_vault)
-    chronicle.addHandler(terminal_feed)
-    
-    chronicle.propagate = False
-    return chronicle
-
-logger = setup_crypto_logger()
