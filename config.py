@@ -1,40 +1,36 @@
 import os
+import json
 from typing import Any, Dict
 
-class CryptoConfig(dict):
-    def __init__(self, defaults: Dict[str, Any]):
-        super().__init__(defaults)
-        self.load_environment()
+class CryptoConfig:
+    def __init__(self, path: str = 'settings.json'):
+        self.defaults = {
+            'api_base': 'https://api.exchange.com',
+            'refresh_rate': 60,
+            'symbols': ['BTC', 'ETH'],
+            'log_level': 'INFO'
+        }
+        self.path = path
+        self.data = self._load()
 
-    def load_environment(self) -> None:
-        prefix = "CRYPTO_"
-        for key in self:
-            env_key = f"{prefix}{key.upper()}"
-            if env_key in os.environ:
-                val = os.environ[env_key]
-                if isinstance(self[key], bool):
-                    self[key] = val.lower() in ("true", "1", "yes")
-                elif isinstance(self[key], int):
-                    self[key] = int(val)
-                elif isinstance(self[key], float):
-                    self[key] = float(val)
-                else:
-                    self[key] = val
+    def _load(self) -> Dict[str, Any]:
+        if not os.path.exists(self.path):
+            return self.defaults
+        try:
+            with open(self.path, 'r') as f:
+                user_cfg = json.load(f)
+            return {**self.defaults, **user_cfg}
+        except (json.JSONDecodeError, IOError):
+            return self.defaults
 
-    def __getattr__(self, item: str) -> Any:
-        if item in self:
-            return self[item]
-        raise AttributeError(f"Configuration key not found: {item}")
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.data.get(key, default)
 
-    def __setattr__(self, key: str, value: Any) -> None:
-        self[key] = value
+    def __getitem__(self, key: str) -> Any:
+        return self.data[key]
 
-DEFAULT_CONFIG = {
-    "refresh_rate": 15,
-    "currency": "USD",
-    "api_timeout": 5,
-    "debug_mode": False,
-    "exchange": "binance"
-}
+    def __repr__(self):
+        return f"<CryptoConfig loaded={list(self.data.keys())}>"
 
-config = CryptoConfig(DEFAULT_CONFIG)
+def get_config() -> CryptoConfig:
+    return CryptoConfig()
