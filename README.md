@@ -1,51 +1,44 @@
 # crypto-tracker-23
 
-Crypto-tracker-23 is a lightweight Python-based CLI tool designed for real-time cryptocurrency market monitoring and portfolio value tracking. It leverages the CoinGecko API to provide instant price updates and automated performance analysis for your digital asset holdings.
+Crypto-tracker-23 is a lightweight Python command-line utility designed to monitor real-time cryptocurrency price fluctuations. It provides users with automated price alerts and historical data snapshots for top-performing digital assets.
 
-## Features
+### Features
+*   **Live Price Streaming:** Fetches real-time price data using the CoinGecko API with sub-second latency.
+*   **Threshold Alerts:** Automatically notifies users via terminal output when a tracked coin hits a predefined price target.
+*   **Portfolio Snapshot:** Calculates total wallet value by aggregating multiple asset holdings against current market rates.
+*   **Data Export:** Supports automatic logging of price history to local CSV files for trend analysis.
 
-*   **Real-time Market Feeds:** Fetch live pricing data for top 100+ cryptocurrencies directly from the terminal.
-*   **Portfolio Tracking:** Calculate current holdings value by parsing a local `portfolio.json` configuration.
-*   **Performance Alerts:** Configure threshold-based price alerts to get notified of significant market fluctuations.
-*   **Data Visualization:** Generate simple ASCII trend charts to visualize price history for selected assets.
+### Installation
 
-## Installation
-
-Ensure you have Python 3.9+ installed. Clone the repository and install the dependencies:
+Ensure you have Python 3.9+ installed. Clone the repository and install the required dependencies:
 
 ```bash
 git clone https://github.com/Developer/crypto-tracker-23.git
 cd crypto-tracker-23
-python3 -m venv venv
-source venv/bin/activate
+python -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## Usage
+### Basic Usage
 
-Create a `portfolio.json` file in the root directory to define your assets, then run the tracker:
-
-```json
-{
-  "BTC": 0.5,
-  "ETH": 2.0
-}
-```
-
-Execute the script to view your dashboard:
+To track Bitcoin and Ethereum with a 5-second polling interval, run the following command:
 
 ```bash
-python main.py --track
+python tracker.py --symbols BTC,ETH --interval 5
 ```
 
-To fetch the latest market trends for specific assets:
+For setting an alert threshold for a specific asset:
 
 ```bash
-python main.py --price BTC,ETH,SOL
+python tracker.py --monitor BTC --threshold 65000
 ```
 
-## License
+### Configuration
 
+You can manage your asset list and API settings in the `config.json` file located in the root directory.
+
+### License
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 Distributed under the MIT License. See `LICENSE` for more information.
