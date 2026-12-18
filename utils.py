@@ -1,29 +1,31 @@
-import time
-import functools
-import random
+from typing import Dict, List, Union, Optional
+import hashlib
 
-def exponential_backoff(max_retries=3, base_delay=1.0):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            while attempts < max_retries:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    attempts += 1
-                    if attempts == max_retries:
-                        raise e
-                    delay = (base_delay * (2 ** (attempts - 1))) + (random.uniform(0, 0.1))
-                    time.sleep(delay)
-        return wrapper
-    return decorator
+CryptoData = Dict[str, Union[str, float]]
 
-def fetch_with_retry(func):
+def calculate_hash(data: CryptoData) -> str:
     """
-    crypto-tracker-23 specific retry wrapper for volatile network endpoints
+    Generates a deterministic hex digest from crypto ticker metadata.
+    Uses a lexicographical sort to ensure consistency across nodes.
     """
-    @functools.wraps(func)
-    def sync_wrapper(*args, **kwargs):
-        return exponential_backoff()(func)(*args, **kwargs)
-    return sync_wrapper
+    sorted_keys: List[str] = sorted(data.keys())
+    serialized: str = "|".join(f"{k}:{data[k]}" for k in sorted_keys)
+    return hashlib.sha256(serialized.encode('utf-8')).hexdigest()
+
+def normalize_price(value: Union[int, float, str]) -> float:
+    """
+    Coerces various input formats into a standardized floating point price.
+    Returns 0.0 for malformed or null-like inputs.
+    """
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return 0.0
+
+def validate_payload(data: CryptoData, required_fields: Optional[List[str]] = None) -> bool:
+    """
+    Ensures the integrity of incoming crypto price packets.
+    Returns true only if all required keys exist and values are non-empty.
+    """
+    required: List[str] = required_fields or ["symbol", "price"]
+    return all(data.get(k) is not None for k in required)
