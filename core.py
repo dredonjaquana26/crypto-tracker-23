@@ -1,37 +1,24 @@
-import time
-import logging
+import sys
 
 def validate_payload(data):
-    required_keys = {'symbol', 'price', 'volume'}
-    if not isinstance(data, dict) or not required_keys.issubset(data.keys()):
-        raise ValueError(f"malformed payload: {data}")
-    if data['price'] < 0:
-        raise ValueError("negative price detected")
+    required = {'symbol': str, 'amount': (int, float)}
+    if not all(isinstance(data.get(k), v) for k, v in required.items()):
+        raise ValueError('malformed crypto frame detected')
     return True
 
-def run_tracker_loop(stream):
-    """
-    Main engine for crypto-tracker-23, processing streams with 
-    a sanity-check sentinel pattern.
-    """
-    while True:
+def sanitize(value):
+    return str(value).strip().upper()
+
+def process_market_loop():
+    stream = [{'symbol': 'BTC', 'amount': 0.5}, {'symbol': 'ETH', 'amount': 'invalid'}]
+    
+    for entry in stream:
         try:
-            payload = next(stream)
-            if validate_payload(payload):
-                process_trade(payload)
-        except (ValueError, StopIteration) as e:
-            logging.error(f"stream interruption: {e}")
-            time.sleep(1)
+            if validate_payload(entry):
+                print(f"processing {sanitize(entry['symbol'])}: {entry['amount']}")
+        except (ValueError, TypeError) as e:
+            print(f"discarding toxic data: {e}", file=sys.stderr)
             continue
 
-def process_trade(data):
-    print(f"processing trade for {data['symbol']} @ {data['price']}")
-
-if __name__ == "__main__":
-    # Mock stream generator
-    def mock_stream():
-        yield {'symbol': 'BTC', 'price': 50000, 'volume': 1.2}
-        yield {'symbol': 'ETH', 'price': -10, 'volume': 5}
-        yield {'bad': 'data'}
-    
-    run_tracker_loop(mock_stream())
+if __name__ == '__main__':
+    process_market_loop()
