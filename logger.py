@@ -1,29 +1,32 @@
 import logging
-import json
-from datetime import datetime
+from logging.handlers import RotatingFileHandler
+import os
 
-class CryptoFormatter(logging.Formatter):
-    def format(self, record):
-        log_entry = {
-            "timestamp": datetime.utcnow().isoformat(),
-            "level": record.levelname,
-            "module": record.name,
-            "message": record.getMessage(),
-            "crypto_metadata": getattr(record, "extra_data", {})
-        }
-        return json.dumps(log_entry)
+class CryptoLogger:
+    def __init__(self, name='crypto-tracker-23', log_file='market_data.log'):
+        self.logger = logging.getLogger(name)
+        self.logger.setLevel(logging.DEBUG)
+        
+        formatter = logging.Formatter(
+            '%(asctime)s | %(levelname)-8s | [%(filename)s:%(lineno)d] | %(message)s'
+        )
 
-def get_crypto_logger(name: str):
-    logger = logging.getLogger(name)
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(CryptoFormatter())
-        logger.addHandler(handler)
-        logger.setLevel(logging.INFO)
-    return logger
+        file_handler = RotatingFileHandler(
+            log_file, 
+            maxBytes=1024 * 1024 * 5, 
+            backupCount=3
+        )
+        file_handler.setFormatter(formatter)
+        self.logger.addHandler(file_handler)
 
-def log_trade(logger, pair: str, price: float, side: str):
-    logger.info(
-        f"Executed {side} for {pair}",
-        extra={"extra_data": {"pair": pair, "price": price, "side": side}}
-    )
+        console_handler = logging.StreamHandler()
+        console_handler.setFormatter(formatter)
+        self.logger.addHandler(console_handler)
+
+    def get_logger(self):
+        return self.logger
+
+def setup_crypto_logger():
+    return CryptoLogger().get_logger()
+
+logger = setup_crypto_logger()
