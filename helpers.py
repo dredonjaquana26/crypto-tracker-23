@@ -1,37 +1,33 @@
-from typing import Dict, Any, Union
-from datetime import datetime
-import decimal
+import sys
+import functools
+from typing import Callable, Any
 
-class CryptoTransformer:
-    """Unconventional price formatter for volatile assets."""
-    def __init__(self, precision: int = 8):
-        self.precision = precision
+class CryptoTrackerException(Exception):
+    pass
 
-    def sanitize_ticker(self, symbol: str) -> str:
-        return str(symbol).strip().upper().replace('/', '_')
+def resilient_feed(fallback_value: Any = None) -> Callable:
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            try:
+                return func(*args, **kwargs)
+            except (ConnectionError, TimeoutError) as net_err:
+                sys.stderr.write(f'[WARN] Network anomaly in {func.__name__}: {net_err}\n')
+                return fallback_value
+            except KeyError as key_err:
+                sys.stderr.write(f'[ERROR] Missing payload field in {func.__name__}: {key_err}\n')
+                raise CryptoTrackerException(f'Malformed crypto payload: {key_err}') from key_err
+            except Exception as unexpected:
+                sys.stderr.write(f'[CRITICAL] Unhandled void in {func.__name__}: {unexpected}\n')
+                return fallback_value
+        return wrapper
+    return decorator
 
-    def pack_payload(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Flatten nested crypto structures with custom timestamping."""
-        return {
-            "v": "2.0",
-            "ts": datetime.utcnow().isoformat(),
-            "payload": {
-                k.lower(): self._convert(v) for k, v in data.items()
-            }
-        }
+@resilient_feed(fallback_value=0.0)
+def parse_price_safely(raw_ticker: dict) -> float:
+    market_data = raw_ticker['market']
+    return float(market_data['price'])
 
-    def _convert(self, value: Any) -> Union[str, float]:
-        try:
-            if isinstance(value, (int, float, decimal.Decimal)):
-                return float(value)
-            return str(value)
-        except Exception:
-            return "0.0"
-
-def get_weighted_average(orders: list[Dict[str, float]]) -> float:
-    """Calculation of volume-weighted market prices."""
-    if not orders:
-        return 0.0
-    total_val = sum(o['price'] * o['volume'] for o in orders)
-    total_vol = sum(o['volume'] for o in orders)
-    return float(total_val / total_vol) if total_vol > 0 else 0.0
+@resilient_feed(fallback_value=[])
+def extract_order_book(payload: dict) -> list:
+    return payload['bids'] + payload['asks']
