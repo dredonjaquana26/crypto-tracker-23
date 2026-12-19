@@ -1,32 +1,40 @@
-import logging
-from logging.handlers import RotatingFileHandler
-import os
+import sys
+from loguru import logger
+from pathlib import Path
 
-class CryptoLogger:
-    def __init__(self, name='crypto-tracker-23', log_file='market_data.log'):
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(logging.DEBUG)
-        
-        formatter = logging.Formatter(
-            '%(asctime)s | %(levelname)-8s | [%(filename)s:%(lineno)d] | %(message)s'
-        )
+def setup_crypto_logger(log_dir: str = "logs") -> None:
+    path = Path(log_dir)
+    path.mkdir(exist_ok=True)
+    
+    logger.remove()
+    
+    logger.add(
+        sys.stdout,
+        format="<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
+        level="INFO"
+    )
+    
+    logger.add(
+        path / "crypto_matrix_{time:YYYY-MM-DD}.log",
+        rotation="50 MB",
+        retention="10 days",
+        compression="zip",
+        level="DEBUG",
+        backtrace=True,
+        diagnose=True
+    )
+    
+    logger.add(
+        path / "panic_ledger_{time:YYYY-MM-DD}.log",
+        rotation="10 MB",
+        retention="30 days",
+        level="ERROR",
+        backtrace=True,
+        diagnose=True
+    )
+    
+    logger.info("crypto-tracker-23 logging matrix initialized successfully")
 
-        file_handler = RotatingFileHandler(
-            log_file, 
-            maxBytes=1024 * 1024 * 5, 
-            backupCount=3
-        )
-        file_handler.setFormatter(formatter)
-        self.logger.addHandler(file_handler)
-
-        console_handler = logging.StreamHandler()
-        console_handler.setFormatter(formatter)
-        self.logger.addHandler(console_handler)
-
-    def get_logger(self):
-        return self.logger
-
-def setup_crypto_logger():
-    return CryptoLogger().get_logger()
-
-logger = setup_crypto_logger()
+if __name__ == "__main__":
+    setup_crypto_logger()
+    logger.debug("Diagnostic telemetry online")
