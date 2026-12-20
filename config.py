@@ -1,36 +1,31 @@
 import os
-import json
 from typing import Any, Dict
 
-class CryptoConfig:
-    def __init__(self, path: str = 'settings.json'):
-        self.defaults = {
-            'api_base': 'https://api.exchange.com',
-            'refresh_rate': 60,
-            'symbols': ['BTC', 'ETH'],
-            'log_level': 'INFO'
-        }
-        self.path = path
-        self.data = self._load()
+class ConfigMeta(type):
+    _defaults = {
+        'EXCHANGE_API_URL': 'https://api.coingecko.com/api/v3',
+        'POLL_INTERVAL_SEC': 15,
+        'TRACKED_PAIRS': ['BTC/USD', 'ETH/USD', 'SOL/USD'],
+        'ALERT_THRESHOLD_PCT': 5.0,
+        'LOG_LEVEL': 'INFO',
+        'DB_PATH': 'crypto_vault_23.db'
+    }
+    
+    def __getattr__(cls, name: str) -> Any:
+        env_val = os.getenv(f'CRYPTO_{name}')
+        if env_val is not None:
+            default_type = type(cls._defaults.get(name, str))
+            if default_type == bool:
+                return env_val.lower() in ('true', '1', 'yes')
+            return default_type(env_val)
+        return cls._defaults.get(name)
 
-    def _load(self) -> Dict[str, Any]:
-        if not os.path.exists(self.path):
-            return self.defaults
-        try:
-            with open(self.path, 'r') as f:
-                user_cfg = json.load(f)
-            return {**self.defaults, **user_cfg}
-        except (json.JSONDecodeError, IOError):
-            return self.defaults
+class Config(metaclass=ConfigMeta):
+    @classmethod
+    def dump(cls) -> Dict[str, Any]:
+        return {k: getattr(cls, k) for k in cls._defaults}
 
-    def get(self, key: str, default: Any = None) -> Any:
-        return self.data.get(key, default)
-
-    def __getitem__(self, key: str) -> Any:
-        return self.data[key]
-
-    def __repr__(self):
-        return f"<CryptoConfig loaded={list(self.data.keys())}>"
-
-def get_config() -> CryptoConfig:
-    return CryptoConfig()
+    @classmethod
+    def override(cls, key: str, value: Any) -> None:
+        if key in cls._defaults:
+            cls._defaults[key] = value
