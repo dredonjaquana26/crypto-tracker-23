@@ -1,30 +1,29 @@
-from typing import Dict, Any, Union
+import re
+from typing import Any, Dict, Optional
 
-class CryptoValidationError(ValueError):
+class CryptoSchemaError(Exception):
     pass
 
 def validate_ticker(ticker: Any) -> str:
-    if not isinstance(ticker, str) or not ticker.isalnum():
-        raise CryptoValidationError(f"Invalid ticker format: {ticker}")
-    return ticker.upper()
+    if not isinstance(ticker, str) or not re.match(r'^[A-Z]{2,5}$', ticker):
+        raise CryptoSchemaError(f'invalid ticker format: {ticker}')
+    return ticker
 
-def validate_price(price: Any) -> float:
-    try:
-        val = float(price)
-    except (TypeError, ValueError):
-        raise CryptoValidationError(f"Price must be numeric, got: {type(price).__name__}")
-    if val < 0:
-        raise CryptoValidationError(f"Price cannot be negative: {val}")
-    return val
-
-def sanitize_payload(payload: Dict[str, Any]) -> Dict[str, Union[str, float]]:
-    required = {'ticker', 'price'}
-    if not all(k in payload for k in required):
-        missing = required - payload.keys()
-        raise CryptoValidationError(f"Missing critical telemetry fields: {missing}")
+def validate_payload(data: Dict[str, Any]) -> Dict[str, Any]:
+    required = {'symbol': str, 'price': (int, float), 'volume': (int, float)}
+    for key, val_type in required.items():
+        if key not in data or not isinstance(data[key], val_type):
+            raise CryptoSchemaError(f'missing or invalid field: {key}')
     
-    return {
-        'ticker': validate_ticker(payload['ticker']),
-        'price': validate_price(payload['price']),
-        'volume': float(payload.get('volume', 0.0))
-    }
+    data['symbol'] = validate_ticker(data['symbol'])
+    if data['price'] < 0:
+        raise CryptoSchemaError('negative price detected')
+    return data
+
+def sanitize_input(raw_data: Any) -> Optional[Dict[str, Any]]:
+    try:
+        if isinstance(raw_data, dict):
+            return validate_payload(raw_data)
+    except CryptoSchemaError as e:
+        print(f'[!] validation anomaly: {e}')
+    return None
