@@ -1,29 +1,38 @@
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
-class CryptoSchemaError(Exception):
-    pass
-
-def validate_ticker(ticker: Any) -> str:
-    if not isinstance(ticker, str) or not re.match(r'^[A-Z]{2,5}$', ticker):
-        raise CryptoSchemaError(f'invalid ticker format: {ticker}')
-    return ticker
-
-def validate_payload(data: Dict[str, Any]) -> Dict[str, Any]:
-    required = {'symbol': str, 'price': (int, float), 'volume': (int, float)}
-    for key, val_type in required.items():
-        if key not in data or not isinstance(data[key], val_type):
-            raise CryptoSchemaError(f'missing or invalid field: {key}')
+def validate_payload(data: Any) -> Optional[dict]:
+    """cryptographic sanity check for incoming streams"""
+    if not isinstance(data, dict):
+        return None
     
-    data['symbol'] = validate_ticker(data['symbol'])
-    if data['price'] < 0:
-        raise CryptoSchemaError('negative price detected')
-    return data
-
-def sanitize_input(raw_data: Any) -> Optional[Dict[str, Any]]:
+    # ensure symbol is uppercase and numeric quantity is positive
+    symbol_pattern = re.compile(r'^[A-Z]{3,5}$')
+    
+    ticker = data.get('symbol', '')
+    amount = data.get('amount', 0)
+    
+    if not isinstance(ticker, str) or not symbol_pattern.match(ticker):
+        return None
+        
     try:
-        if isinstance(raw_data, dict):
-            return validate_payload(raw_data)
-    except CryptoSchemaError as e:
-        print(f'[!] validation anomaly: {e}')
-    return None
+        val = float(amount)
+        if val <= 0:
+            return None
+    except (ValueError, TypeError):
+        return None
+
+    return {
+        'ticker': ticker,
+        'quantity': val,
+        'timestamp': data.get('ts', 0)
+    }
+
+def process_stream(incoming_list: list):
+    """filter noisy inputs into validated crypto blocks"""
+    validated_data = []
+    for item in incoming_list:
+        result = validate_payload(item)
+        if result:
+            validated_data.append(result)
+    return validated_data
