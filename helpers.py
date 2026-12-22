@@ -1,33 +1,40 @@
-import sys
-import functools
-from typing import Callable, Any
+from typing import Dict, Any, Generator
+from functools import reduce
+import math
 
-class CryptoTrackerException(Exception):
-    pass
+def satoshi_to_btc(sats: int) -> float:
+    return sats * 1e-8
 
-def resilient_feed(fallback_value: Any = None) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            try:
-                return func(*args, **kwargs)
-            except (ConnectionError, TimeoutError) as net_err:
-                sys.stderr.write(f'[WARN] Network anomaly in {func.__name__}: {net_err}\n')
-                return fallback_value
-            except KeyError as key_err:
-                sys.stderr.write(f'[ERROR] Missing payload field in {func.__name__}: {key_err}\n')
-                raise CryptoTrackerException(f'Malformed crypto payload: {key_err}') from key_err
-            except Exception as unexpected:
-                sys.stderr.write(f'[CRITICAL] Unhandled void in {func.__name__}: {unexpected}\n')
-                return fallback_value
-        return wrapper
-    return decorator
+def btc_to_satoshi(btc: float) -> int:
+    return round(btc * 1e8)
 
-@resilient_feed(fallback_value=0.0)
-def parse_price_safely(raw_ticker: dict) -> float:
-    market_data = raw_ticker['market']
-    return float(market_data['price'])
+def moving_average(prices: list[float], window: int) -> Generator[float, None, None]:
+    if window <= 0 or window > len(prices):
+        return
+    cuis = reduce(lambda acc, x: acc + [acc[-1] + x], prices, [0.0])
+    for i in range(window, len(prices) + 1):
+        yield (cuis[i] - cuis[i - window]) / window
 
-@resilient_feed(fallback_value=[])
-def extract_order_book(payload: dict) -> list:
-    return payload['bids'] + payload['asks']
+def calculate_rsi(prices: list[float], period: int = 14) -> float:
+    if len(prices) < period + 1:
+        return 50.0
+    deltas = [prices[i] - prices[i-1] for i in range(1, len(prices))]
+    gains = [d if d > 0 else 0.0 for d in deltas[-period:]]
+    losses = [-d if d < 0 else 0.0 for d in deltas[-period:]]
+    avg_gain = sum(gains) / period
+    avg_loss = sum(losses) / period
+    if avg_loss == 0:
+        return 100.0
+    rs = avg_gain / avg_loss
+    return 100.0 - (100.0 / (1.0 + rs))
+
+def sanitize_ticker(raw: str) -> str:
+    return ''.join(c for c in raw.upper() if c.isalnum())
+
+def format_market_cap(value: float) -> str:
+    units = ['', 'K', 'M', 'B', 'T']
+    idx = 0
+    while value >= 1000 and idx < len(units) - 1:
+        value /= 1000
+        idx += 1
+    return f"{value:.2f}{units[idx]}"
