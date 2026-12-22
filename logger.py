@@ -1,31 +1,36 @@
 import logging
-import os
 from logging.handlers import RotatingFileHandler
-from datetime import datetime
+import sys
 
-class CryptoStreamFormatter(logging.Formatter):
+class LedgerFormatter(logging.Formatter):
+    """Custom formatter representing log entries as chain blocks."""
     def format(self, record):
-        record.crypto_tag = 'BTC-MOON' if record.levelno < 30 else 'HODL-CRASH'
+        level_icon = {
+            'DEBUG': '\ud83d\udd0d',
+            'INFO': '\ud83d\udcc4',
+            'WARNING': '\u26a0\ufe0f',
+            'ERROR': '\ud83d\udea8',
+            'CRITICAL': '\ud83d\udc80'
+        }.get(record.levelname, '\ud83d\udcdd')
+        record.msg = f"[{level_icon}] {record.msg}"
         return super().format(record)
 
-def get_crypto_logger(name: str = 'crypto-tracker-23') -> logging.Logger:
-    logger = logging.getLogger(name)
+def initialize_blockchain_logger(filename="node_activity.log"):
+    """Sets up a rotating logger with specific crypto-ledger styling."""
+    logger = logging.getLogger("crypto_tracker_23")
     logger.setLevel(logging.DEBUG)
-    
-    if not os.path.exists('logs'):
-        os.makedirs('logs')
-        
-    log_path = os.path.join('logs', f'trade_{datetime.now().strftime("%Y%m%d")}.log')
-    
-    # rotating file handler: 5MB per file, keep 3 backups
-    handler = RotatingFileHandler(log_path, maxBytes=5*1024*1024, backupCount=3)
-    formatter = CryptoStreamFormatter('%(asctime)s | %(crypto_tag)s | %(levelname)s | %(message)s')
-    handler.setFormatter(formatter)
-    
-    if not logger.handlers:
-        logger.addHandler(handler)
-        console = logging.StreamHandler()
-        console.setFormatter(formatter)
-        logger.addHandler(console)
-        
-    return logger
+
+    if logger.hasHandlers():
+        logger.handlers.clear()
+
+    # Rotation logic: 2MB per file, keeping 7 historical cycles
+    file_handler = RotatingFileHandler(
+        filename,
+        maxBytes=2 * 1024 * 1024,
+        backupCount=7,
+        encoding='utf-8'
+    )
+
+    stream_handler = logging.StreamHandler(sys.stdout)
+
+    fmt_str = "%(asctime)s | %(levelname)-8s | %(module)s:%(funcName)s -> %(message)s"
