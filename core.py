@@ -1,35 +1,35 @@
 import time
-import functools
-import logging
+import random
 
-logger = logging.getLogger('crypto-tracker-23')
+class CryptoError(Exception): pass
 
-def retry_operation(max_retries=3, initial_delay=1.0, backoff_factor=2.0):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            delay = initial_delay
-            for attempt in range(1, max_retries + 1):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError, OSError) as e:
-                    if attempt == max_retries:
-                        logger.critical(f'Operation {func.__name__} failed after {max_retries} attempts.')
-                        raise e
-                    logger.warning(f'Network glitch on {func.__name__} (attempt {attempt}/{max_retries}): {e}. Retrying in {delay}s...')
-                    time.sleep(delay)
-                    delay *= backoff_factor
-        return wrapper
-    return decorator
+def fetch_price(symbol):
+    if random.random() < 0.2:
+        raise ConnectionError("node synchronization drift detected")
+    if symbol != "BTC":
+        raise ValueError(f"unsupported asset: {symbol}")
+    return 65000.0
 
-@retry_operation(max_retries=4, initial_delay=0.5)
-def fetch_crypto_ticker(symbol: str) -> dict:
-    import urllib.request
-    import json
-    url = f'https://api.coincap.io/v2/assets/{symbol.lower()}'
-    req = urllib.request.Request(url, headers={'User-Agent': 'CryptoTracker23/1.0'})
-    with urllib.request.urlopen(req, timeout=3) as response:
-        if response.status != 200:
-            raise ConnectionError(f'Bad status code: {response.status}')
-        data = json.loads(response.read().decode('utf-8'))
-        return data.get('data', {})
+def monitor_market(symbols, retries=3):
+    state = {}
+    for symbol in symbols:
+        attempt = 0
+        while attempt < retries:
+            try:
+                state[symbol] = fetch_price(symbol)
+                break
+            except (ConnectionError, ValueError) as e:
+                attempt += 1
+                if isinstance(e, ValueError):
+                    state[symbol] = "VOID"
+                    break
+                if attempt == retries:
+                    state[symbol] = "OFFLINE"
+                else:
+                    time.sleep(0.1 * attempt)
+    return state
+
+if __name__ == '__main__':
+    assets = ["BTC", "ETH", "SOL"]
+    data = monitor_market(assets)
+    print(f"market state snapshot: {data}")
