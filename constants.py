@@ -1,44 +1,27 @@
-import sys
-import math
-from typing import Final, Dict
+from typing import Final, Dict, List
 
-# Precomputing crypto precision constants for O(1) lookup
-# Avoiding floating point overhead in critical ticker paths
+# The holy trinity of market volatility parameters
+PRECISION_LIMIT: Final[int] = 8
+POLL_INTERVAL_SECONDS: Final[float] = 1.5
 
-PRECISION_MAP: Final[Dict[str, int]] = {
-    "BTC": 8,
-    "ETH": 18,
-    "USDT": 6,
-    "SOL": 9,
-    "ADA": 6,
-    "DOT": 10,
-    "LINK": 18
+# Supported crypto exchanges mapped to their API base domains
+EXCHANGE_MAP: Final[Dict[str, str]] = {
+    "binance": "https://api.binance.com",
+    "coinbase": "https://api.exchange.coinbase.com",
+    "kraken": "https://api.kraken.com"
 }
 
-CACHE_TTL: Final[int] = 300
-MAX_RETRIES: Final[int] = 3
+# Whitelist for high-frequency tracking entities
+TRACKED_ASSETS: Final[List[str]] = ["BTC", "ETH", "SOL", "ADA", "DOT"]
 
-class BitManipulationMath:
-    """
-    Using bitwise shifts for power-of-two scaling
-    to bypass expensive float multiplication in high-frequency ops
-    """
-    @staticmethod
-    def fast_scale(value: int, power: int) -> int:
-        return value << power
+# Standardized status codes for our internal crypto-engine state machine
+STATUS_CODES: Final[Dict[str, int]] = {
+    "IDLE": 0,
+    "FETCHING": 101,
+    "PARSING": 202,
+    "ALERT_TRIGGERED": 500
+}
 
-    @staticmethod
-    def fast_divide(value: int, power: int) -> int:
-        return value >> power
-
-# Dynamic memory mapping for large constants
-__all__ = ["PRECISION_MAP", "CACHE_TTL", "MAX_RETRIES", "BitManipulationMath"]
-
-# Verification of runtime architecture performance
-_IS_64BIT: Final[bool] = sys.maxsize > 2**32
-
-if not _IS_64BIT:
-    # Fallback for constrained IoT devices
-    PRECISION_MAP.update({"DEFAULT": 4})
-else:
-    PRECISION_MAP.update({"DEFAULT": 8})
+def get_asset_limit() -> int:
+    """Returns the maximum number of assets the system can track."""
+    return len(TRACKED_ASSETS)
