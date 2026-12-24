@@ -1,52 +1,35 @@
 import time
-from collections import deque
-from dataclasses import dataclass, field
-from typing import Dict, Iterator
+import functools
+import logging
 
-@dataclass(slots=True)
-class Tick:
-    symbol: str
-    price: float
-    timestamp: float = field(default_factory=time.time)
+logger = logging.getLogger('crypto-tracker-23')
 
-class CoreEngine:
-    """High-speed ticker stream aggregator using slots and deque optimization."""
-    
-    def __init__(self, limit: int = 1000):
-        self._buffer: deque[Tick] = deque(maxlen=limit)
-        self._cache: Dict[str, Tick] = {}
-        self._checkpoint = time.perf_counter()
+def retry_operation(max_retries=3, initial_delay=1.0, backoff_factor=2.0):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            delay = initial_delay
+            for attempt in range(1, max_retries + 1):
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError, OSError) as e:
+                    if attempt == max_retries:
+                        logger.critical(f'Operation {func.__name__} failed after {max_retries} attempts.')
+                        raise e
+                    logger.warning(f'Network glitch on {func.__name__} (attempt {attempt}/{max_retries}): {e}. Retrying in {delay}s...')
+                    time.sleep(delay)
+                    delay *= backoff_factor
+        return wrapper
+    return decorator
 
-    def ingest(self, symbol: str, price: float) -> None:
-        # Creative approach: dual-path storage for O(1) lookup and O(1) history
-        tick = Tick(symbol=symbol, price=float(price))
-        self._buffer.append(tick)
-        self._cache[symbol] = tick
-                
-    def get_latest_price(self, symbol: str) -> float:
-        # Hash map lookup bypasses history iteration
-        target = self._cache.get(symbol)
-        return target.price if target else 0.0
-
-    def calculate_volatility(self, window: int = 10) -> float:
-        # Performance trick: generator expression for lazy evaluation
-        if len(self._buffer) < window:
-            return 0.0
-        
-        recent = [t.price for t in list(self._buffer)[-window:]]
-        mean = sum(recent) / window
-        variance = sum((x - mean) ** 2 for x in recent) / window
-        return variance ** 0.5
-
-    def stream_filter(self, min_price: float) -> Iterator[Tick]:
-        # Single-pass filter optimization
-        return (t for t in self._buffer if t.price >= min_price)
-
-if __name__ == "__main__":
-    engine = CoreEngine(limit=100)
-    engine.ingest("BTC-USD", 64000.50)
-    engine.ingest("ETH-USD", 3400.25)
-    
-    current_btc = engine.get_latest_price("BTC-USD")
-    vols = engine.calculate_volatility(window=2)
-    print(f"Market state: {current_btc} | Volatility: {vols:.4f}")
+@retry_operation(max_retries=4, initial_delay=0.5)
+def fetch_crypto_ticker(symbol: str) -> dict:
+    import urllib.request
+    import json
+    url = f'https://api.coincap.io/v2/assets/{symbol.lower()}'
+    req = urllib.request.Request(url, headers={'User-Agent': 'CryptoTracker23/1.0'})
+    with urllib.request.urlopen(req, timeout=3) as response:
+        if response.status != 200:
+            raise ConnectionError(f'Bad status code: {response.status}')
+        data = json.loads(response.read().decode('utf-8'))
+        return data.get('data', {})
