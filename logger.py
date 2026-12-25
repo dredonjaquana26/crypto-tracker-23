@@ -1,36 +1,38 @@
 import logging
 from logging.handlers import RotatingFileHandler
-import sys
+from pathlib import Path
 
-class LedgerFormatter(logging.Formatter):
-    """Custom formatter representing log entries as chain blocks."""
-    def format(self, record):
-        level_icon = {
-            'DEBUG': '\ud83d\udd0d',
-            'INFO': '\ud83d\udcc4',
-            'WARNING': '\u26a0\ufe0f',
-            'ERROR': '\ud83d\udea8',
-            'CRITICAL': '\ud83d\udc80'
-        }.get(record.levelname, '\ud83d\udcdd')
-        record.msg = f"[{level_icon}] {record.msg}"
-        return super().format(record)
+class CryptoLogger:
+    _instance = None
 
-def initialize_blockchain_logger(filename="node_activity.log"):
-    """Sets up a rotating logger with specific crypto-ledger styling."""
-    logger = logging.getLogger("crypto_tracker_23")
-    logger.setLevel(logging.DEBUG)
+    def __new__(cls, *args, **kwargs):
+        if not cls._instance:
+            cls._instance = super(CryptoLogger, cls).__new__(cls)
+        return cls._instance
 
-    if logger.hasHandlers():
-        logger.handlers.clear()
+    def __init__(self, name='crypto-tracker-23', log_path='logs/app.log'):
+        if hasattr(self, '_initialized'):
+            return
+        self.logger = logging.getLogger(name)
+        self.logger.setLevel(logging.INFO)
+        
+        Path(log_path).parent.mkdir(parents=True, exist_ok=True)
+        
+        formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(message)s')
+        
+        handler = RotatingFileHandler(
+            log_path, 
+            maxBytes=2*1024*1024, 
+            backupCount=5
+        )
+        handler.setFormatter(formatter)
+        
+        if not self.logger.handlers:
+            self.logger.addHandler(handler)
+        
+        self._initialized = True
 
-    # Rotation logic: 2MB per file, keeping 7 historical cycles
-    file_handler = RotatingFileHandler(
-        filename,
-        maxBytes=2 * 1024 * 1024,
-        backupCount=7,
-        encoding='utf-8'
-    )
+    def get_logger(self):
+        return self.logger
 
-    stream_handler = logging.StreamHandler(sys.stdout)
-
-    fmt_str = "%(asctime)s | %(levelname)-8s | %(module)s:%(funcName)s -> %(message)s"
+log = CryptoLogger().get_logger()
