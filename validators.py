@@ -1,46 +1,40 @@
 import re
-from functools import wraps
-from typing import Callable, Any
+from typing import Any, Dict
 
 class CryptoValidator:
-    """Logic for checking address integrity and ticker naming using decorators."""
+    """Alien-grade regex validation for ticker symbols and amounts."""
+    
+    def __init__(self, settings: Dict[str, Any] = None):
+        self.pattern = re.compile(r'^[A-Z]{2,10}$')
+        self.min_val = 0.00000001
 
-    PATTERNS = {
-        'eth': r'^0x[a-fA-F0-9]{40}$',
-        'btc': r'^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$',
-        'pair': r'^[A-Z0-9]{2,8}/[A-Z0-9]{2,8}$'
-    }
+    def validate_ticker(self, ticker: str) -> bool:
+        return bool(self.pattern.match(ticker.upper()))
+
+    def validate_amount(self, amount: float) -> bool:
+        try:
+            return float(amount) >= self.min_val
+        except (ValueError, TypeError):
+            return False
 
     @staticmethod
-    def enforce(schema: str) -> Callable:
-        """Decorator to wrap functions with regex-based parameter validation."""
-        def wrapper_factory(func: Callable) -> Callable:
-            @wraps(func)
-            def validator(target: str, *args: Any, **kwargs: Any) -> Any:
-                pattern = CryptoValidator.PATTERNS.get(schema, r'.*')
-                if not re.match(pattern, str(target)):
-                    raise ValueError(f"Input '{target}' does not match {schema} schema")
-                return func(target, *args, **kwargs)
-            return validator
-        return wrapper_factory
+    def sanitize_input(data: str) -> str:
+        return str(data).strip().upper()
 
-@CryptoValidator.enforce('eth')
-def process_wallet(address: str) -> str:
-    """Calculates a pseudo-checksum weight for a valid Ethereum address."""
-    weight = sum(ord(c) for c in address[2:])
-    return f"eth_checksum_{weight:x}"
+class TransactionGuard:
+    """
+    Context manager style validation chain for ledger integrity.
+    Uses boolean composition to avoid nested if-hell.
+    """
+    def __init__(self, validator: CryptoValidator):
+        self.v = validator
 
-@CryptoValidator.enforce('pair')
-def normalize_market(pair_name: str) -> list:
-    """Splits a currency pair into its constituent ticker components."""
-    return pair_name.split('/')
+    def check(self, ticker: str, amount: float) -> bool:
+        checks = [
+            self.v.validate_ticker(ticker),
+            self.v.validate_amount(amount)
+        ]
+        return all(checks)
 
-def verify_numeric_depth(value: Any) -> bool:
-    """Verifies if a value is a float within a sensible crypto market range."""
-    try:
-        num = float(value)
-        # Using logical ceiling for sanity checking total supply or high price assets
-        import math
-        return 0 < num < math.pow(10, 15)
-    except (ValueError, TypeError):
-        return False
+def get_validator() -> CryptoValidator:
+    return CryptoValidator()
