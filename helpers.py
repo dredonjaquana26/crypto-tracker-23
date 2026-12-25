@@ -1,40 +1,43 @@
-from typing import Dict, Any, Generator
-from functools import reduce
-import math
+import time
+import functools
+import logging
+from typing import Callable, Any
 
-def satoshi_to_btc(sats: int) -> float:
-    return sats * 1e-8
+logger = logging.getLogger('crypto-tracker-23')
 
-def btc_to_satoshi(btc: float) -> int:
-    return round(btc * 1e8)
+class CryptoCircuitBreaker:
+    def __init__(self, retries: int = 3, delay: float = 1.0):
+        self.retries = retries
+        self.delay = delay
 
-def moving_average(prices: list[float], window: int) -> Generator[float, None, None]:
-    if window <= 0 or window > len(prices):
-        return
-    cuis = reduce(lambda acc, x: acc + [acc[-1] + x], prices, [0.0])
-    for i in range(window, len(prices) + 1):
-        yield (cuis[i] - cuis[i - window]) / window
+    def __call__(self, func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            last_ex = None
+            for attempt in range(self.retries):
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as e:
+                    last_ex = e
+                    logger.warning(f'attempt {attempt + 1} failed: {e}')
+                    time.sleep(self.delay * (2 ** attempt))
+                except Exception as e:
+                    logger.error(f'fatal non-retryable error: {e}')
+                    raise e
+            raise last_ex or RuntimeError('unknown gateway failure')
+        return wrapper
 
-def calculate_rsi(prices: list[float], period: int = 14) -> float:
-    if len(prices) < period + 1:
-        return 50.0
-    deltas = [prices[i] - prices[i-1] for i in range(1, len(prices))]
-    gains = [d if d > 0 else 0.0 for d in deltas[-period:]]
-    losses = [-d if d < 0 else 0.0 for d in deltas[-period:]]
-    avg_gain = sum(gains) / period
-    avg_loss = sum(losses) / period
-    if avg_loss == 0:
-        return 100.0
-    rs = avg_gain / avg_loss
-    return 100.0 - (100.0 / (1.0 + rs))
+def sanitize_price_data(raw_val: Any) -> float:
+    try:
+        cleaned = float(str(raw_val).replace(',', '').strip())
+        if cleaned < 0:
+            raise ValueError('negative asset price')
+        return cleaned
+    except (ValueError, TypeError, AttributeError):
+        logger.debug(f'malformed price data: {raw_val}')
+        return 0.0
 
-def sanitize_ticker(raw: str) -> str:
-    return ''.join(c for c in raw.upper() if c.isalnum())
-
-def format_market_cap(value: float) -> str:
-    units = ['', 'K', 'M', 'B', 'T']
-    idx = 0
-    while value >= 1000 and idx < len(units) - 1:
-        value /= 1000
-        idx += 1
-    return f"{value:.2f}{units[idx]}"
+def validate_ticker(symbol: Any) -> str:
+    if not isinstance(symbol, str) or not (2 <= len(symbol) <= 8):
+        raise ValueError(f'invalid ticker format: {symbol}')
+    return symbol.upper()
