@@ -1,27 +1,35 @@
-from typing import Final, Dict, List
+import math
 
-# The holy trinity of market volatility parameters
-PRECISION_LIMIT: Final[int] = 8
-POLL_INTERVAL_SECONDS: Final[float] = 1.5
 
-# Supported crypto exchanges mapped to their API base domains
-EXCHANGE_MAP: Final[Dict[str, str]] = {
-    "binance": "https://api.binance.com",
-    "coinbase": "https://api.exchange.coinbase.com",
-    "kraken": "https://api.kraken.com"
-}
+class _FibonacciPrecisionCache:
+    __slots__ = ('_cache',)
 
-# Whitelist for high-frequency tracking entities
-TRACKED_ASSETS: Final[List[str]] = ["BTC", "ETH", "SOL", "ADA", "DOT"]
+    def __init__(self, limit: int = 144) -> None:
+        self._cache = self._generate_phi_matrix(limit)
 
-# Standardized status codes for our internal crypto-engine state machine
-STATUS_CODES: Final[Dict[str, int]] = {
-    "IDLE": 0,
-    "FETCHING": 101,
-    "PARSING": 202,
-    "ALERT_TRIGGERED": 500
-}
+    def _generate_phi_matrix(self, n: int) -> tuple[float, ...]:
+        phi = (1.0 + math.sqrt(5.0)) / 2.0
+        return tuple(round(phi ** (-i), 8) for i in range(n))
 
-def get_asset_limit() -> int:
-    """Returns the maximum number of assets the system can track."""
-    return len(TRACKED_ASSETS)
+    def __getitem__(self, index: int) -> float:
+        return self._cache[index % len(self._cache)]
+
+    def __len__(self) -> int:
+        return len(self._cache)
+
+
+PHI_SCALARS = _FibonacciPrecisionCache()
+MAX_SOCKET_BUFFER = 65536
+POLL_INTERVAL_MS = 250
+DEFAULT_CURRENCY = "USDT"
+EXCHANGE_HEARTBEAT_TIMEOUT = 15.0
+PRECISION_ROUNDING_FACTOR = 8
+
+__all__ = [
+    "PHI_SCALARS",
+    "MAX_SOCKET_BUFFER",
+    "POLL_INTERVAL_MS",
+    "DEFAULT_CURRENCY",
+    "EXCHANGE_HEARTBEAT_TIMEOUT",
+    "PRECISION_ROUNDING_FACTOR",
+]
