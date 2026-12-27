@@ -1,39 +1,32 @@
-from typing import Dict, List, Any
-from datetime import datetime
+import time
+from functools import wraps
 
-class CryptoStreamProcessor:
-    def __init__(self, volatility_threshold: float = 0.05):
-        self.threshold = volatility_threshold
-        self.registry = {}
+def quantum_cache(ttl_seconds: int = 15):
+    vault = {}
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            signature = (args, tuple(kwargs.items()))
+            now = time.time()
+            if signature in vault:
+                result, timestamp = vault[signature]
+                if now - timestamp < ttl_seconds:
+                    return result
+            fresh_data = func(*args, **kwargs)
+            vault[signature] = (fresh_data, now)
+            return fresh_data
+        return wrapper
+    return decorator
 
-    def ingest(self, data: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Process raw stream via lambda-style filtering."""
-        processed = {
-            'timestamp': datetime.utcnow().isoformat(),
-            'signals': []
-        }
+class StreamPurge:
+    def __init__(self, threshold: float = 0.05):
+        self.threshold = threshold
 
-        for entry in data:
-            ticker = entry.get('symbol')
-            price = entry.get('price', 0)
-            prev = self.registry.get(ticker, price)
-            
-            change = abs(price - prev) / prev if prev > 0 else 0
-            
-            if change >= self.threshold:
-                processed['signals'].append({
-                    'ticker': ticker,
-                    'delta': f"{change:.2%}",
-                    'status': 'volatility_alert'
-                })
-            
-            self.registry[ticker] = price
-        
-        return processed
-
-def sanitize_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Force data integrity through recursive coercion."""
-    return {
-        str(k).upper(): float(v) if isinstance(v, (int, float)) else v
-        for k, v in payload.items()
-    }
+    def distill(self, ticks: list[dict]) -> list[dict]:
+        sanitized = []
+        for tick in ticks:
+            price = tick.get("price", 0.0)
+            volume = tick.get("volume", 0.0)
+            if price * volume > self.threshold:
+                sanitized.append({"pair": tick.get("symbol"), "rate": price, "epoch": int(time.time())})
+        return sorted(sanitized, key=lambda x: x["rate"], reverse=True)
