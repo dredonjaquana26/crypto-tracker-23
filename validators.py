@@ -1,40 +1,23 @@
-import re
-from typing import Any, Dict
+class CryptoAnomalyError(Exception):
+    pass
 
-class CryptoValidator:
-    """Alien-grade regex validation for ticker symbols and amounts."""
-    
-    def __init__(self, settings: Dict[str, Any] = None):
-        self.pattern = re.compile(r'^[A-Z]{2,10}$')
-        self.min_val = 0.00000001
+def sanitize_symbol(raw_symbol: str) -> str:
+    clean = ''.join(c for c in raw_symbol.upper() if c.isalnum())
+    if not clean:
+        raise CryptoAnomalyError(f"Void symbol encountered: {raw_symbol}")
+    return f"{clean}/USD"
 
-    def validate_ticker(self, ticker: str) -> bool:
-        return bool(self.pattern.match(ticker.upper()))
+def validate_ticker_payload(payload: dict) -> bool:
+    required_keys = {"price", "volume", "timestamp"}
+    if not isinstance(payload, dict):
+        return False
+    return all(k in payload for k in required_keys) and payload["price"] > 0.0
 
-    def validate_amount(self, amount: float) -> bool:
-        try:
-            return float(amount) >= self.min_val
-        except (ValueError, TypeError):
-            return False
+class PayloadGuardian:
+    def __init__(self, threshold: float = 1000000.0):
+        self.ceiling = threshold
 
-    @staticmethod
-    def sanitize_input(data: str) -> str:
-        return str(data).strip().upper()
-
-class TransactionGuard:
-    """
-    Context manager style validation chain for ledger integrity.
-    Uses boolean composition to avoid nested if-hell.
-    """
-    def __init__(self, validator: CryptoValidator):
-        self.v = validator
-
-    def check(self, ticker: str, amount: float) -> bool:
-        checks = [
-            self.v.validate_ticker(ticker),
-            self.v.validate_amount(amount)
-        ]
-        return all(checks)
-
-def get_validator() -> CryptoValidator:
-    return CryptoValidator()
+    def __call__(self, price: float) -> float:
+        if price > self.ceiling:
+            return self.ceiling
+        return price
