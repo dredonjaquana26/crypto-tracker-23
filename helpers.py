@@ -1,43 +1,39 @@
 import time
 import functools
-import logging
-from typing import Callable, Any
+from decimal import Decimal
 
-logger = logging.getLogger('crypto-tracker-23')
-
-class CryptoCircuitBreaker:
-    def __init__(self, retries: int = 3, delay: float = 1.0):
-        self.retries = retries
-        self.delay = delay
-
-    def __call__(self, func: Callable) -> Callable:
+def retry_on_failure(retries=3, delay=1):
+    def decorator(func):
         @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args, **kwargs):
             last_ex = None
-            for attempt in range(self.retries):
+            for i in range(retries):
                 try:
                     return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    last_ex = e
-                    logger.warning(f'attempt {attempt + 1} failed: {e}')
-                    time.sleep(self.delay * (2 ** attempt))
                 except Exception as e:
-                    logger.error(f'fatal non-retryable error: {e}')
-                    raise e
-            raise last_ex or RuntimeError('unknown gateway failure')
+                    last_ex = e
+                    time.sleep(delay * (2 ** i))
+            raise last_ex
         return wrapper
+    return decorator
 
-def sanitize_price_data(raw_val: Any) -> float:
+def normalize_amount(value, precision=8):
+    """Converts varying inputs to fixed-precision Decimals for ledger safety."""
     try:
-        cleaned = float(str(raw_val).replace(',', '').strip())
-        if cleaned < 0:
-            raise ValueError('negative asset price')
-        return cleaned
-    except (ValueError, TypeError, AttributeError):
-        logger.debug(f'malformed price data: {raw_val}')
-        return 0.0
+        return Decimal(str(value)).quantize(Decimal('1.' + '0' * precision))
+    except Exception:
+        return Decimal('0.' + '0' * precision)
 
-def validate_ticker(symbol: Any) -> str:
-    if not isinstance(symbol, str) or not (2 <= len(symbol) <= 8):
-        raise ValueError(f'invalid ticker format: {symbol}')
-    return symbol.upper()
+def format_crypto_pair(base, quote):
+    """Standardizes symbol notation via string interpolation magic."""
+    return f"{base.upper()}_{quote.upper()}"
+
+def time_execution(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        result = func(*args, **kwargs)
+        duration = time.perf_counter() - start
+        print(f"DEBUG: {func.__name__} executed in {duration:.4f}s")
+        return result
+    return wrapper
