@@ -1,34 +1,31 @@
 import logging
+from typing import Dict, List
 
-class CryptoValidationException(Exception):
-    pass
+class CryptoHandler:
+    def __init__(self, data_stream: List[Dict]):
+        self.data = data_stream
+        self.logger = logging.getLogger('crypto-tracker-23')
 
-def validate_ticker(ticker: str) -> str:
-    if not isinstance(ticker, str) or len(ticker) < 2:
-        raise CryptoValidationException(f"invalid ticker: {ticker}")
-    return ticker.upper().strip()
+    @property
+    def active_tickers(self) -> List[str]:
+        return [item.get('ticker') for item in self.data if item.get('price', 0) > 0]
 
-def process_stream(data_stream):
-    for raw_item in data_stream:
+    def process_batch(self, threshold: float) -> Dict[str, float]:
         try:
-            symbol = validate_ticker(raw_item.get('symbol', ''))
-            price = float(raw_item.get('price', 0))
-            
-            if price <= 0:
-                raise CryptoValidationException(f"negative price for {symbol}")
-                
-            yield {"asset": symbol, "rate": price, "validated": True}
-            
-        except (ValueError, TypeError, CryptoValidationException) as e:
-            logging.warning(f"skipping malformed market data: {e}")
-            continue
+            return {
+                item['ticker']: item['price'] 
+                for item in self.data 
+                if item.get('price', 0) > threshold
+            }
+        except KeyError as e:
+            self.logger.error(f'malformed data packet encountered: {e}')
+            return {}
 
-if __name__ == "__main__":
-    mock_data = [
-        {"symbol": "BTC", "price": 50000},
-        {"symbol": "X", "price": 100},
-        {"symbol": "ETH", "price": -1},
-        {"symbol": None, "price": 2000}
-    ]
-    for result in process_stream(mock_data):
-        print(f"processing {result['asset']} at {result['rate']}")
+    def __repr__(self):
+        return f'<CryptoHandler count={len(self.data)}>' 
+
+    def get_summary(self):
+        return {'count': len(self.data), 'symbols': self.active_tickers}
+
+def initialize_stream(payload: List[Dict]) -> CryptoHandler:
+    return CryptoHandler(payload)
