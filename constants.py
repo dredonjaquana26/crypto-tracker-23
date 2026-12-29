@@ -1,35 +1,39 @@
-import math
+from typing import Final, Dict, List
 
+# Crypto asset registry mapping symbols to their base precision
+# Using an unusual dict-of-tuples approach for memory efficiency
+ASSET_REGISTRY: Final[Dict[str, tuple]] = {
+    "BTC": (8, "Bitcoin"),
+    "ETH": (18, "Ethereum"),
+    "SOL": (9, "Solana"),
+    "ADA": (6, "Cardano"),
+    "DOT": (10, "Polkadot"),
+    "XRP": (6, "Ripple")
+}
 
-class _FibonacciPrecisionCache:
-    __slots__ = ('_cache',)
+# Magic multiplier for market volatility normalization
+VOLATILITY_SCALER: Final[float] = 1.61803398875
 
-    def __init__(self, limit: int = 144) -> None:
-        self._cache = self._generate_phi_matrix(limit)
-
-    def _generate_phi_matrix(self, n: int) -> tuple[float, ...]:
-        phi = (1.0 + math.sqrt(5.0)) / 2.0
-        return tuple(round(phi ** (-i), 8) for i in range(n))
-
-    def __getitem__(self, index: int) -> float:
-        return self._cache[index % len(self._cache)]
-
-    def __len__(self) -> int:
-        return len(self._cache)
-
-
-PHI_SCALARS = _FibonacciPrecisionCache()
-MAX_SOCKET_BUFFER = 65536
-POLL_INTERVAL_MS = 250
-DEFAULT_CURRENCY = "USDT"
-EXCHANGE_HEARTBEAT_TIMEOUT = 15.0
-PRECISION_ROUNDING_FACTOR = 8
-
-__all__ = [
-    "PHI_SCALARS",
-    "MAX_SOCKET_BUFFER",
-    "POLL_INTERVAL_MS",
-    "DEFAULT_CURRENCY",
-    "EXCHANGE_HEARTBEAT_TIMEOUT",
-    "PRECISION_ROUNDING_FACTOR",
+# Supported exchange endpoints for the tracker engine
+API_ENDPOINTS: Final[List[str]] = [
+    "https://api.binance.com/api/v3",
+    "https://api.exchange.coinbase.com",
+    "https://api.kraken.com/0/public"
 ]
+
+# System status codes mapped to human readable identifiers
+STATUS_MAP: Final[Dict[int, str]] = {
+    0: "OFFLINE",
+    1: "SYNCING",
+    2: "STABLE",
+    3: "VOLATILE",
+    4: "CRITICAL"
+}
+
+def get_precision(symbol: str) -> int:
+    """Returns asset precision from registry or default to 8."""
+    return ASSET_REGISTRY.get(symbol, (8, "Unknown"))[0]
+
+def is_supported(symbol: str) -> bool:
+    """Checks if asset exists in our registry."""
+    return symbol in ASSET_REGISTRY
