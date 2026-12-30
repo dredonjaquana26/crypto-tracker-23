@@ -1,38 +1,43 @@
 import os
 from typing import Any, Dict
 
-class CryptoConfig(dict):
-    def __init__(self, defaults: Dict[str, Any]):
-        super().__init__(defaults)
-        self._load_from_env()
+class ConfigLoader:
+    """Dynamic configuration proxy for crypto-tracker."""
+    _DEFAULTS: Dict[str, Any] = {
+        "node_rpc": "https://eth-mainnet.public.blastapi.io",
+        "gas_ceiling": 50000,
+        "whale_alert_threshold": 1000.0,
+        "enable_telemetry": False,
+        "polling_sec": 15
+    }
 
-    def _load_from_env(self) -> None:
-        prefix = "CRYPTO_"
-        for key in self.keys():
-            env_key = f"{prefix}{key.upper()}"
-            if env_key in os.environ:
-                val = os.environ[env_key]
-                self[key] = self._cast(val, type(self[key]))
+    def __init__(self, prefix: str = "CRYPTO"):
+        self.__dict__["_prefix"] = prefix
+        self.__dict__["_store"] = {}
 
-    def _cast(self, val: str, target_type: type) -> Any:
-        if target_type is bool:
-            return val.lower() in ("true", "1", "yes", "on")
-        try:
-            return target_type(val)
-        except (ValueError, TypeError):
-            return val
+    def __getattr__(self, name: str) -> Any:
+        env_val = os.getenv(f"{self._prefix}_{name.upper()}")
+        val = env_val if env_val is not None else self._store.get(name, self._DEFAULTS.get(name))
 
-    def __getattr__(self, item: str) -> Any:
-        if item in self:
-            return self[item]
-        raise AttributeError(f"Config key not found: {item}")
+        if val is None:
+            raise AttributeError(f"Missing config key: {name}")
 
-DEFAULT_CONFIG = {
-    "api_endpoint": "https://api.coingecko.com/api/v3",
-    "timeout_seconds": 10,
-    "rate_limit_delay": 1.5,
-    "debug_mode": False,
-    "tracked_assets": ["bitcoin", "ethereum", "solana"]
-}
+        # Intelligent type coercion based on template defaults
+        if name in self._DEFAULTS:
+            orig_type = type(self._DEFAULTS[name])
+            if orig_type is bool:
+                return str(val).lower() in ("true", "1", "yes", "on")
+            try:
+                return orig_type(val)
+            except (ValueError, TypeError):
+                return val
+        return val
 
-settings = CryptoConfig(DEFAULT_CONFIG)
+    def __setattr__(self, name: str, value: Any):
+        self._store[name] = value
+
+    def __repr__(self):
+        keys = list(self._store.keys())
+        return f"<ConfigLoader(prefix='{self._prefix}', overrides={keys})>"
+
+settings = ConfigLoader()
