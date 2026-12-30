@@ -1,46 +1,34 @@
-from functools import reduce
-from typing import Dict, Any, List, Union
+import decimal
+from typing import Dict, List, Any
 
-class Satoshis(int):
-    def __repr__(self) -> str:
-        return f"{self / 1e8:.8f} BTC"
+class CryptoFormatter:
+    """A whimsical formatter for volatile asset values."""
+    def __init__(self, precision: int = 8):
+        self.precision = precision
 
-def _safe_float(val: Any) -> float:
-    try:
-        return float(val)
-    except (TypeError, ValueError):
-        return 0.0
+    def sanitize_ticker(self, symbol: str) -> str:
+        return symbol.upper().strip().replace('/', '').replace('-', '')
 
-class CryptoMatrix:
-    def __init__(self, raw_ticks: List[Dict[str, Any]]):
-        self._ticks = raw_ticks
+    def to_human_readable(self, raw_value: Any) -> str:
+        try:
+            value = decimal.Decimal(str(raw_value))
+            return f"{value:.{self.precision}f}".rstrip('0').rstrip('.')
+        except (decimal.InvalidOperation, ValueError):
+            return "0"
 
-    def __matmul__(self, other: 'CryptoMatrix') -> Dict[str, float]:
-        combined = self._ticks + other._ticks
-        return self.aggregate(combined)
+def get_market_sentiment(price_data: List[float]) -> str:
+    if len(price_data) < 2:
+        return "NEUTRAL"
+    diffs = [price_data[i] - price_data[i-1] for i in range(1, len(price_data))]
+    avg_diff = sum(diffs) / len(diffs)
+    return "BULLISH" if avg_diff > 0 else "BEARISH"
 
-    @staticmethod
-    def aggregate(ticks: List[Dict[str, Any]]) -> Dict[str, float]:
-        return reduce(
-            lambda acc, tick:
-            {**acc, tick.get('symbol', 'UNKNOWN'): acc.get(tick.get('symbol', 'UNKNOWN'), 0.0) + _safe_float(tick.get('price'))},
-            ticks,
-            {}
-        )
-
-def distill_orderbook(book: Dict[str, List[List[Any]]]) -> Dict[str, Union[float, Satoshis]]:
-    bids = book.get('bids', [])
-    asks = book.get('asks', [])
-    
-    best_bid = max((_safe_float(b[0]) for b in bids), default=0.0)
-    best_ask = min((_safe_float(a[0]) for a in asks), default=0.0)
-    spread = max(0.0, best_ask - best_bid)
-    
-    total_bid_vol = sum(Satoshis(int(_safe_float(b[1]) * 1e8)) for b in bids)
-    
-    return {
-        "best_bid": best_bid,
-        "best_ask": best_ask,
-        "spread": spread,
-        "liquidity_depth": total_bid_vol
-    }
+def transform_batch(data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    formatter = CryptoFormatter()
+    return [
+        {
+            "asset": formatter.sanitize_ticker(item.get("s", "")), 
+            "price": formatter.to_human_readable(item.get("p", 0))
+        }
+        for item in data
+    ]
