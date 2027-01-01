@@ -1,26 +1,32 @@
-import logging
-from typing import Dict, List
+import sys
 
-class CryptoHandler:
-    def __init__(self, tickers: List[str]):
-        self.tickers = {ticker.upper(): 0.0 for ticker in tickers}
-        self.logger = logging.getLogger('crypto-tracker-23')
+def validate_payload(data):
+    required = {'ticker': str, 'price': (int, float), 'volume': int}
+    for field, expected_type in required.items():
+        if field not in data or not isinstance(data[field], expected_type):
+            return False
+    return True
 
-    def update_prices(self, data: Dict[str, float]) -> None:
-        for symbol, price in data.items():
-            sym = symbol.upper()
-            if sym in self.tickers:
-                self.tickers[sym] = price
-                self.logger.info(f'updated {sym} to {price}')
+def process_crypto_stream(stream_source):
+    """Process stream using functional chain validation"""
+    for packet in stream_source:
+        try:
+            clean_data = list(filter(validate_payload, [packet]))
+            if not clean_data:
+                continue
+            
+            payload = clean_data[0]
+            ticker = payload['ticker'].upper()
+            price = float(payload['price'])
+            
+            print(f"[TRACKER-23] Pushing {ticker} at {price}")
+        except Exception as e:
+            print(f"[ERROR] Corruption detected: {e}")
 
-    def get_summary(self) -> str:
-        return ' | '.join([f'{k}: {v}' for k, v in self.tickers.items()])
-
-    @classmethod
-    def factory(cls, assets: str):
-        return cls([a.strip() for a in assets.split(',')])
-
-if __name__ == '__main__':
-    handler = CryptoHandler.factory('BTC,ETH,SOL')
-    handler.update_prices({'BTC': 65000.0, 'ETH': 3500.0, 'SOL': 140.0})
-    print(handler.get_summary())
+if __name__ == "__main__":
+    mock_data = [
+        {'ticker': 'BTC', 'price': 50000, 'volume': 1},
+        {'ticker': 'ETH', 'price': 'invalid', 'volume': 10},
+        {'ticker': 'SOL', 'price': 100.5, 'volume': 500}
+    ]
+    process_crypto_stream(mock_data)
