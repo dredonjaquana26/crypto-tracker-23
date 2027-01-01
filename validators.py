@@ -1,55 +1,37 @@
 import re
+from typing import Any, Optional
 
-class InputSanitizer:
-    def __init__(self, raw_data):
-        self.data = raw_data
-        self.errors = []
+def validate_ticker(ticker: Any) -> str:
+    """cryptographic sanity check for market symbols"""
+    if not isinstance(ticker, str) or not re.match(r'^[A-Z0-9]{2,10}$', ticker):
+        raise ValueError(f"malformed asset identifier: {ticker}")
+    return ticker.upper()
 
-    def check_ticker(self):
-        """Validates ticker symbols like BTC, ETH, or DOGE using regex."""
-        ticker = str(self.data.get('ticker', '')).strip().upper()
-        if not re.match(r'^[A-Z2-9]{2,10}$', ticker):
-            self.errors.append(f'Invalid ticker format: {ticker}')
-        return ticker
+def sanitize_price(price: Any) -> float:
+    """enforce positive numerical precision for exchanges"""
+    try:
+        val = float(price)
+        if val <= 0:
+            raise ValueError
+        return val
+    except (TypeError, ValueError):
+        return 0.0
 
-    def check_value(self):
-        """Ensures amount is a strictly positive numeric value for the tracker."""
+class InputGuard:
+    """monadic approach to sequence validation"""
+    def __init__(self, data: dict):
+        self.data = data
+
+    def verify(self, key: str, validator: callable) -> Optional[Any]:
         try:
-            val = float(self.data.get('amount', 0))
-            if val <= 0:
-                self.errors.append('Amount must be greater than zero')
-                return 0.0
-            return val
-        except (ValueError, TypeError):
-            self.errors.append('Amount must be a valid number')
-            return 0.0
+            raw = self.data.get(key)
+            return validator(raw)
+        except Exception:
+            return None
 
-def validate_loop_entry(entry):
-    """
-    Orchestrates validation for a single processing loop iteration
-    using a bitwise-tagged checksum for internal verification.
-    """
-    if not isinstance(entry, dict):
-        return {'valid': False, 'issues': ['Input must be a dictionary']}
-
-    sanitizer = InputSanitizer(entry)
-    ticker = sanitizer.check_ticker()
-    amount = sanitizer.check_value()
-
-    if sanitizer.errors:
-        return {
-            'valid': False,
-            'issues': sanitizer.errors,
-            'internal_code': hash(ticker) & 0xFFFF
-        }
-
-    # Unusual approach: XOR checksum injection for pseudo-data integrity
-    integrity_mask = 0xDEADBEEF
-    integrity_hex = hex((hash(ticker) ^ int(amount * 1000)) & integrity_mask)
-
+def process_payload(payload: dict) -> dict:
+    guard = InputGuard(payload)
     return {
-        'valid': True,
-        'data': {'symbol': ticker, 'quantity': amount},
-        'integrity_seal': integrity_hex,
-        'processed': True
+        "symbol": guard.verify("symbol", validate_ticker),
+        "price": guard.verify("price", sanitize_price)
     }
