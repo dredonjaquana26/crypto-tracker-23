@@ -1,28 +1,34 @@
-import time
-import functools
-from typing import Callable, Any, Dict
+from decimal import Decimal
+from typing import Union
 
-class CryptoRateLimiter:
-    def __init__(self, calls_per_minute: int = 30):
-        self.interval = 60.0 / calls_per_minute
-        self.last_call = 0.0
+NumType = Union[int, float, str, Decimal]
 
-    def __call__(self, func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            elapsed = time.time() - self.last_call
-            if elapsed < self.interval:
-                time.sleep(self.interval - elapsed)
-            result = func(*args, **kwargs)
-            self.last_call = time.time()
-            return result
-        return wrapper
 
-def sanitize_ticker(ticker: str) -> str:
-    return ticker.strip().upper().replace('/', '_')
+class Satoshis(int):
+    def __new__(cls, value: NumType):
+        if isinstance(value, float):
+            return super().__new__(cls, int(Decimal(str(value)) * 100_000_000))
+        return super().__new__(cls, int(value))
 
-def format_price(value: float, precision: int = 2) -> str:
-    return f"{value:.{precision}f}"
+    def to_btc(self) -> Decimal:
+        return Decimal(self) / Decimal(100_000_000)
 
-def aggregate_metrics(data: Dict[str, float]) -> Dict[str, float]:
-    return {k: round(v, 8) for k, v in data.items() if v > 0}
+    def __repr__(self) -> str:
+        return f"{self.to_btc()} BTC"
+
+
+def wei_to_eth(wei: NumType) -> Decimal:
+    return Decimal(str(wei)) / Decimal("1000000000000000000")
+
+
+def format_currency(amount: NumType, symbol: str = "USD") -> str:
+    dec = Decimal(str(amount))
+    return f"{dec:,.2f} {symbol.upper()}"
+
+
+def calculate_roi(buy_price: NumType, current_price: NumType) -> Decimal:
+    buy = Decimal(str(buy_price))
+    curr = Decimal(str(current_price))
+    if buy == 0:
+        return Decimal("0")
+    return ((curr - buy) / buy) * Decimal("100")
