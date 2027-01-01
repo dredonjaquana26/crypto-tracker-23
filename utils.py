@@ -1,34 +1,28 @@
-import decimal
-from typing import Dict, List, Any
+import time
+import functools
+from typing import Callable, Any, Dict
 
-class CryptoFormatter:
-    """A whimsical formatter for volatile asset values."""
-    def __init__(self, precision: int = 8):
-        self.precision = precision
+class CryptoRateLimiter:
+    def __init__(self, calls_per_minute: int = 30):
+        self.interval = 60.0 / calls_per_minute
+        self.last_call = 0.0
 
-    def sanitize_ticker(self, symbol: str) -> str:
-        return symbol.upper().strip().replace('/', '').replace('-', '')
+    def __call__(self, func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            elapsed = time.time() - self.last_call
+            if elapsed < self.interval:
+                time.sleep(self.interval - elapsed)
+            result = func(*args, **kwargs)
+            self.last_call = time.time()
+            return result
+        return wrapper
 
-    def to_human_readable(self, raw_value: Any) -> str:
-        try:
-            value = decimal.Decimal(str(raw_value))
-            return f"{value:.{self.precision}f}".rstrip('0').rstrip('.')
-        except (decimal.InvalidOperation, ValueError):
-            return "0"
+def sanitize_ticker(ticker: str) -> str:
+    return ticker.strip().upper().replace('/', '_')
 
-def get_market_sentiment(price_data: List[float]) -> str:
-    if len(price_data) < 2:
-        return "NEUTRAL"
-    diffs = [price_data[i] - price_data[i-1] for i in range(1, len(price_data))]
-    avg_diff = sum(diffs) / len(diffs)
-    return "BULLISH" if avg_diff > 0 else "BEARISH"
+def format_price(value: float, precision: int = 2) -> str:
+    return f"{value:.{precision}f}"
 
-def transform_batch(data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    formatter = CryptoFormatter()
-    return [
-        {
-            "asset": formatter.sanitize_ticker(item.get("s", "")), 
-            "price": formatter.to_human_readable(item.get("p", 0))
-        }
-        for item in data
-    ]
+def aggregate_metrics(data: Dict[str, float]) -> Dict[str, float]:
+    return {k: round(v, 8) for k, v in data.items() if v > 0}
